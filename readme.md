@@ -158,6 +158,29 @@ _Inline._
 
 `provider.tf` declares `helm` in `required_providers` without a `provider` block. A child module states which providers its resources need and inherits configuration from the root. `helm_release.cloudprem` and `helm_release.datadog_operator` previously relied on Terraform inferring the provider from the resource type prefix, which left this module's version constraint unexpressed.
 
+### The datadog provider needs an API key and an application key
+
+The caller configures the `datadog` provider, and the credentials it needs are a Datadog API key together with an application key. The module creates application keys itself (`datadog_application_key`, for the Fleet Automation workflow and, with a cluster, the Datadog Operator), and Datadog doesn't let a token create or update application keys. So the other credential types the provider accepts don't work here:
+
+- Service Access Tokens (`ddsat_`) and Personal Access Tokens (`ddpat_`), through the provider's `bearer_token`: a call authenticated with either gets a 403 when it creates an application key.
+- AWS workload identity federation (`cloud_provider_type = "aws"`), GitHub Actions OIDC mappings, HCP Terraform dynamic credentials and the `pup` login: untested, and Datadog doesn't say whether the tokens they issue may create application keys.
+
+An application key can belong to a person or to a service account. A service account can own application keys and tokens but not API keys, because API keys belong to the organization; an administrator creates one in Organization Settings. Set `validate = false` on the provider to skip the provider's own key check. Datadog's key check (`GET /api/v2/validate_keys`) takes the two keys together, so it can't say which one is wrong. Tested on 2026-11-28 against US1 with a valid pair and random invalid keys:
+
+| `DD-API-KEY` | `DD-APPLICATION-KEY` | HTTP status |
+| --- | --- | --- |
+| valid | valid | 200 |
+| valid | invalid | 403 |
+| invalid | valid | 403 |
+| invalid | invalid | 403 |
+| valid | not sent | 401 |
+| not sent | valid | 401 |
+| not sent | not sent | 401 |
+
+To tell the keys apart, check the API key alone first with `GET /api/v1/validate` (200 for a valid key, 403 for an invalid one); if that passes and the pair is rejected, the application key is the one at fault. A new key can take a few seconds to be accepted.
+
+The module also mints its own API keys (for the Agent, the forwarder and CloudPrem), so the credentials the caller supplies are used only for Terraform's management calls and never reach a lab.
+
 ## variables.tf
 
 ### `cluster_enabled`, not a null check on `cluster_name`
