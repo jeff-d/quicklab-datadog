@@ -123,17 +123,22 @@ resource "terraform_data" "byoc_logs_secrets" {
     }
   }
 
-  # Removes the credentials the create step put in the cluster. It does not wait for the
-  # namespace: by the time it runs, Helm's uninstall has already waited for the Ingress (and so
-  # its ALB) to be gone, so there is nothing left for the controller to clean up. A finalizer
-  # that never clears fails that uninstall at its timeout instead. The namespace itself stays,
-  # empty, when only BYOC Logs is switched off; it goes with the cluster.
+  # Removes the credentials the create step put in the cluster, then waits for the release's pods
+  # to exit. It does not wait for the namespace: by the time it runs, Helm's uninstall has already
+  # waited for the Ingress (and so its ALB) to be gone, so there is nothing left for the
+  # controller to clean up. A finalizer that never clears fails that uninstall at its timeout
+  # instead. The pod wait is needed because Helm does not wait for pods: the indexer's
+  # termination grace period is 300 s and, with the metastore database being destroyed, it uses
+  # all of it. Without the wait the NodePool delete starts while that pod still holds its node and
+  # times out. The namespace itself stays, empty, when only BYOC Logs is switched off; it goes
+  # with the cluster.
   provisioner "local-exec" {
     when    = destroy
     command = <<-EOT
     export KUBECONFIG=~/.kube/$CLUSTER_NAME
     kubectl delete secret datadog-secret --namespace $NAMESPACE --ignore-not-found
     kubectl delete secret cloudprem-metastore-uri --namespace $NAMESPACE --ignore-not-found
+    kubectl wait --for=delete pod --all --namespace $NAMESPACE --timeout=360s
     EOT
     environment = {
       CLUSTER_NAME = self.triggers_replace[0]
