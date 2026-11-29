@@ -6,18 +6,18 @@
 
 variable "prefix" {
   type        = string
-  description = "A prefix to prepend to all resource names."
+  description = "Prefix of every resource name the module creates, as `<prefix>-<uid>-…`."
   default     = null
 }
 variable "uid" {
   type        = string
-  description = "QuickLab ID"
+  description = "QuickLab Lab ID, the second part of every resource name."
   default     = null
 }
 variable "vpc_id" {
   type        = string
   default     = null
-  description = "ID of the VPC hosting CloudPrem. Only read when cluster_enabled and create_byoc_k8s_deployments are both true; omit otherwise."
+  description = "ID of the VPC hosting CloudPrem. Only read when `cluster_enabled` and `create_byoc_k8s_deployments` are both true; omit otherwise."
 }
 variable "datadog_site" {
   type        = string
@@ -34,33 +34,33 @@ variable "datadog_site" {
   }
 }
 variable "cloud_resource_tags" {
-  description = "A map of tags to add to all clous resources"
+  description = "Tags added to every AWS resource."
   type        = map(string)
   default     = {}
 }
 variable "datadog_tags" {
-  description = "A map of tags to add to all Datadog resources and collected telemetry."
+  description = "Tags added to every Datadog resource and to collected telemetry."
   type        = map(string)
   default     = {}
 }
 variable "integration_role_name" {
   type        = string
-  description = "The name of the cross-account IAM role used for the Datadog AWS Account integration."
+  description = "Name of the cross-account IAM role for the Datadog AWS integration. The default name gets the `<prefix>-<uid>-` prefix; any other name is used as given."
   default     = "DatadogIntegrationRole"
 }
 variable "autosubscribe_log_sources" {
   type        = list(string)
-  description = "A list of log-ready AWS services to autosubscribe to the Datadog Forwarder lambda function."
+  description = "Log-ready AWS services to subscribe automatically to the Datadog Forwarder Lambda function."
   default     = []
 }
 variable "create_server" {
   type        = bool
-  description = "A flag flag for resource creation. Set to \"true\" to enable."
+  description = "Whether the caller creates QuickLab servers. Gates the module's server resources, together with `server_os`."
   default     = false
 }
 variable "server_os" {
   type        = list(string)
-  description = "A flag to set the operating system the Quicklab server(s)"
+  description = "Operating systems of the QuickLab servers: `linux` and/or `windows`."
   default     = []
   validation {
     condition     = alltrue([for os in var.server_os : contains(["linux", "windows"], os)])
@@ -90,26 +90,17 @@ variable "apm_instrumentation_namespaces" {
 variable "cluster_enabled" {
   type        = bool
   default     = false
-  description = <<-EOT
-    Whether the caller's Cluster component is enabled. Gates this module's cluster-facing
-    resources.
-
-    Deliberately separate from var.cluster_name rather than derived from it. The name is
-    built from a managed resource attribute, so on a greenfield build it is unknown until
-    apply, and count/for_each cannot accept an unknown. This flag comes straight from the
-    caller's own create_cluster input, so it is always known at plan time. Do not
-    "simplify" the two into one input.
-  EOT
+  description = "Whether the caller's Cluster component is enabled. Gates the module's cluster resources. Pass the caller's `create_cluster`, not a value derived from `cluster_name`, which is unknown until apply (see the readme)."
 }
 variable "create_byoc_k8s_deployments" {
   type        = bool
-  description = "A flag for 'bring your own cloud' kubernetes deployment creation (Datadog Observability Pipelines and Datadog CloudPrem). Set to \"true\" to enable."
+  description = "Deploys CloudPrem, Datadog's bring-your-own-cloud log store, in the cluster. Requires `cluster_enabled`."
   default     = false
 }
 variable "cloudprem_retention" {
   type        = number
   default     = 7
-  description = "Number of days to retain logs in a Datadog CloudPrem index. Applies both to the CloudPrem Cluster's retention settings and the AWS S3 Bucket's lifecycle configuration."
+  description = "Days to retain logs in the CloudPrem index, in both its retention settings and the S3 bucket's lifecycle rule. Must be positive."
 
   validation {
     condition     = var.cloudprem_retention > 0
@@ -119,60 +110,25 @@ variable "cloudprem_retention" {
 variable "cloudprem_chart_version" {
   type        = string
   default     = null
-  description = "CloudPrem Helm chart version to deploy. Defaults to latest from helm.datadoghq.com."
+  description = "CloudPrem Helm chart version. Null uses the newest chart from `helm.datadoghq.com`."
 }
 variable "enable_cloud_security" {
   type        = bool
-  description = "Enable Datadog Cloud Security products. Set to \"true\" to enable."
+  description = "Whether to enable Datadog Cloud Security products."
   default     = false
 }
 variable "kubeconfig_ready" {
   type        = any
   default     = null
-  description = <<-EOT
-    Opaque reference-carrier used only to order this module's Kubernetes-touching resources
-    (helm_release.datadog_operator, helm_release.cloudprem, terraform_data.cloudprem_secrets)
-    after the QuickLab Cluster component's kubeconfig file is written. The value itself is
-    never read by this module; only the resource reference the caller assigns to it matters
-    for Terraform's dependency graph. Deliberately not depended on at the whole-module level,
-    so AWS-only resources in this module aren't serialized behind cluster creation.
-  EOT
+  description = "Reference carrier, never read: orders `helm_release.datadog_operator`, `helm_release.cloudprem` and `terraform_data.cloudprem_secrets` after the Cluster component writes its kubeconfig (see the readme)."
 }
 variable "lbc_ready" {
   type        = any
   default     = null
-  description = <<-EOT
-    Opaque reference-carrier used only to order terraform_data.cloudprem_secrets after the
-    QuickLab Cluster component's aws-load-balancer-controller release. The value itself is never
-    read; only the reference matters for the dependency graph.
-
-    This edge exists for destroy, not create. The CloudPrem chart creates an Ingress that the
-    controller reconciles into an ALB and holds the ingress.k8s.aws/resources finalizer on.
-    Terraform destroys dependents first, so making the release's dependency depend on the
-    controller keeps the controller running until the release is uninstalled, and Helm's
-    uninstall waits for the Ingress to disappear. Without it the two are siblings (both merely
-    downstream of the kubeconfig), the controller can be uninstalled first, and the Ingress then
-    keeps a finalizer nobody clears: the uninstall waits until its timeout and the ALB leaks.
-    See readme.md "Terraform Implementation Details / variables.tf".
-  EOT
+  description = "Reference carrier, never read: orders `terraform_data.cloudprem_secrets` after the Cluster component's aws-load-balancer-controller release, so the controller outlives the CloudPrem release on destroy (see the readme)."
 }
 variable "karpenter_ready" {
   type        = any
   default     = null
-  description = <<-EOT
-    Opaque reference-carrier used only to order terraform_data.cloudprem_secrets after the
-    QuickLab Cluster component's Karpenter NodePool/EC2NodeClass. The value itself is never
-    read; only the reference matters for the dependency graph. Null when the cluster is
-    disabled or when cluster_autoscaler is not "karpenter".
-
-    Like lbc_ready this edge is about destroy, but it protects capacity rather than credentials.
-    CloudPrem's pods run on Karpenter-provisioned nodes, and deleting the NodePool starts
-    draining them. Without this edge the NodePool delete and the CloudPrem release's uninstall
-    are siblings, so Karpenter starts draining nodes that still hold running pods. Ordering the
-    NodePool after the release means the nodes are already empty when the NodePool goes, so the
-    drain is immediate.
-
-    On create this correctly makes CloudPrem wait for the NodePool to exist, so its pods have
-    somewhere to schedule instead of sitting Pending against the release's atomic timeout.
-  EOT
+  description = "Reference carrier, never read: orders `terraform_data.cloudprem_secrets` after the Cluster component's Karpenter NodePool and EC2NodeClass. Null when the cluster is disabled or `cluster_autoscaler` is not `karpenter` (see the readme)."
 }
