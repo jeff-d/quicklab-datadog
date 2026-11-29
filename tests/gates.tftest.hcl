@@ -60,10 +60,10 @@ run "byoc_with_cluster_adds_byoc_logs" {
   command = plan
 
   variables {
-    cluster_enabled             = true
-    cluster_name                = "quicklab-ab12-cluster"
+    cluster_enabled  = true
+    cluster_name     = "quicklab-ab12-cluster"
     enable_byoc_logs = true
-    vpc_id                      = "vpc-0123456789abcdef0"
+    vpc_id           = "vpc-0123456789abcdef0"
   }
 
   assert {
@@ -102,7 +102,7 @@ run "byoc_without_cluster_mints_key_but_builds_nothing" {
   command = plan
 
   variables {
-    cluster_enabled             = false
+    cluster_enabled  = false
     enable_byoc_logs = true
   }
 
@@ -182,13 +182,13 @@ run "server_with_otelcol_skips_agent_installation" {
   command = plan
 
   variables {
-    create_server               = true
-    server_os                   = ["linux"]
-    observability_collector     = "otelcol"
-    cluster_enabled             = true
-    cluster_name                = "quicklab-ab12-cluster"
-    enable_byoc_logs = true
-    vpc_id                      = "vpc-0123456789abcdef0"
+    create_server           = true
+    server_os               = ["linux"]
+    observability_collector = "otelcol"
+    cluster_enabled         = true
+    cluster_name            = "quicklab-ab12-cluster"
+    enable_byoc_logs        = true
+    vpc_id                  = "vpc-0123456789abcdef0"
   }
 
   assert {
@@ -215,12 +215,12 @@ run "byoc_log_tailing_with_server_cluster_and_byoc" {
   command = plan
 
   variables {
-    create_server               = true
-    server_os                   = ["linux"]
-    cluster_enabled             = true
-    cluster_name                = "quicklab-ab12-cluster"
+    create_server    = true
+    server_os        = ["linux"]
+    cluster_enabled  = true
+    cluster_name     = "quicklab-ab12-cluster"
     enable_byoc_logs = true
-    vpc_id                      = "vpc-0123456789abcdef0"
+    vpc_id           = "vpc-0123456789abcdef0"
   }
 
   assert {
@@ -238,9 +238,9 @@ run "byoc_log_tailing_without_a_cluster" {
   command = plan
 
   variables {
-    create_server               = true
-    server_os                   = ["linux"]
-    cluster_enabled             = false
+    create_server    = true
+    server_os        = ["linux"]
+    cluster_enabled  = false
     enable_byoc_logs = true
   }
 
@@ -257,11 +257,11 @@ run "cluster_with_otelcol_skips_the_operator" {
   command = plan
 
   variables {
-    observability_collector     = "otelcol"
-    cluster_enabled             = true
-    cluster_name                = "quicklab-ab12-cluster"
-    enable_byoc_logs = true
-    vpc_id                      = "vpc-0123456789abcdef0"
+    observability_collector = "otelcol"
+    cluster_enabled         = true
+    cluster_name            = "quicklab-ab12-cluster"
+    enable_byoc_logs        = true
+    vpc_id                  = "vpc-0123456789abcdef0"
   }
 
   assert {
