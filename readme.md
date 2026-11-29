@@ -21,7 +21,7 @@ Where an ordering or a value is not recoverable from reading a resource in isola
 
 ### Server log collection is split between Fleet Automation and SSM
 
-Fleet Automation can write the Agent's configuration files but nothing else on the host, and it rejects `logs_dd_url`. So the work is split three ways. The workflow fired by the "New Datadog Agent Installed" monitor sends one deployment with two config operations: `logs_enabled` in `datadog.yaml`, and a `conf.d/logs.d` file with the same sources the otelcol server collects. Those are journald, the audit log (service and source `linux-audit-logs`, which the Linux Audit Logs pipeline matches on) and `dnf.log`. `dnf.log` is read from the beginning, because the Agent starts after dnf has run at boot. Keeping both operations in one deployment also means a later deployment can't drop one of them. An SSM association gives `dd-agent` read access, by adding it to `systemd-journal` and setting auditd's `log_group = dd-agent`, which also covers rotated audit logs. With CloudPrem, a second association points `logs_dd_url` at its internal load balancer. Both associations wait for the install association to create the Agent's unit, since on a new instance all of them start at boot in no fixed order.
+Fleet Automation can write the Agent's configuration files but nothing else on the host, and it rejects `logs_dd_url`. So the work is split three ways. The workflow fired by the "New Datadog Agent Installed" monitor sends one deployment with two config operations: `logs_enabled` in `datadog.yaml`, and a `conf.d/logs.d` file with the same sources the otelcol server collects. Those are journald, the audit log (service and source `linux-audit-logs`, which the Linux Audit Logs pipeline matches on) and `dnf.log`. `dnf.log` is read from the beginning, because the Agent starts after dnf has run at boot. Keeping both operations in one deployment also means a later deployment can't drop one of them. An SSM association gives `dd-agent` read access, by adding it to `systemd-journal` and setting auditd's `log_group = dd-agent`, which also covers rotated audit logs. With BYOC Logs, a second association points `logs_dd_url` at its internal load balancer. Both associations wait for the install association to create the Agent's unit, since on a new instance all of them start at boot in no fixed order.
 
 On a server that still ran an OpenTelemetry Collector after a switch from `"otelcol"`, Fleet listed the collector on the host and its config deployments failed with "No packages were eligible for update" (tested 2026-10-30). The same deployment succeeded on a fresh server, and QuickLab now replaces the server when `observability_collector` changes.
 
@@ -29,29 +29,29 @@ On a server that still ran an OpenTelemetry Collector after a switch from `"otel
 
 _Inline._
 
-## cloudprem.tf
+## byoc-logs.tf
 
 ### The internal load balancer is open to the VPC, not the internet
 
-CloudPrem's internal ingress carries `alb.ingress.kubernetes.io/inbound-cidrs` set to the VPC's CIDR (`VPC_CIDR`, from `data.aws_vpc.quicklab`). Without it the load balancer controller opens port 80 to `0.0.0.0/0`, and an account guardrail (the `security-config-enforce` role) revokes any rule open to the internet within seconds, leaving the load balancer's security group with no inbound rules: nothing could reach CloudPrem, so the Agents' logs had nowhere to go. A VPC-scoped rule is all the server, the gateway and the cluster need, and the guardrail leaves it alone.
+BYOC Logs' internal ingress carries `alb.ingress.kubernetes.io/inbound-cidrs` set to the VPC's CIDR (`VPC_CIDR`, from `data.aws_vpc.quicklab`). Without it the load balancer controller opens port 80 to `0.0.0.0/0`, and an account guardrail (the `security-config-enforce` role) revokes any rule open to the internet within seconds, leaving the load balancer's security group with no inbound rules: nothing could reach BYOC Logs, so the Agents' logs had nowhere to go. A VPC-scoped rule is all the server, the gateway and the cluster need, and the guardrail leaves it alone.
 
-### CloudPrem takes logs from the Datadog Agent, not OTLP
+### BYOC Logs takes logs from the Datadog Agent, not OTLP
 
-The internal load balancer (HTTP on port 80) routes only Quickwit, Elasticsearch and Datadog-format (`/api/v2/logs`) ingest paths to the indexer, and the server's Agent sends to it with `DD_LOGS_CONFIG_LOGS_DD_URL`. Chart 0.5.6 also ships an optional OTLP `intake` component, off by default, whose container runs `pomsky-intake`, a program no published CloudPrem image contains yet (`v0.1.35`, `cp-v0.1.36-rc1`, `edge`; tested 2026-10-30), so it stays off and OpenTelemetry collectors don't send to CloudPrem (QuickLab's readme).
+The internal load balancer (HTTP on port 80) routes only Quickwit, Elasticsearch and Datadog-format (`/api/v2/logs`) ingest paths to the indexer, and the server's Agent sends to it with `DD_LOGS_CONFIG_LOGS_DD_URL`. Chart 0.5.6 also ships an optional OTLP `intake` component, off by default, whose container runs `pomsky-intake`, a program no published BYOC Logs image contains yet (`v0.1.35`, `cp-v0.1.36-rc1`, `edge`; tested 2026-10-30), so it stays off and OpenTelemetry collectors don't send to BYOC Logs (QuickLab's readme).
 
 ### The destroy waits for the Ingress through Helm
 
-`helm_release.cloudprem`'s uninstall waits until the Ingress is gone, and the Ingress goes only when the load balancer controller has deleted the ALB and cleared its finalizer. That is why the controller has to outlive the release (`lbc_ready`, see `variables.tf` below). By the time `terraform_data.cloudprem_secrets` is destroyed, the ALB, its target groups and its security group are gone, so its destroy provisioner only deletes the two secrets its create step made. It used to delete the namespace too, as a 600-second barrier; that wait is gone. In lab destroys on 2026-11-25 the ALB disappeared about 5 s into the uninstall, the Ingress when the uninstall returned (25 to 31 s), and the namespace delete that used to follow took 9 s. The slow deletes seen earlier (6 min 46 s on 2026-10-31) came from the Karpenter instance sweep that `a7cef89` removed from QuickLab, which left CloudPrem's pods `Terminating` on terminated nodes.
+`helm_release.byoc_logs`'s uninstall waits until the Ingress is gone, and the Ingress goes only when the load balancer controller has deleted the ALB and cleared its finalizer. That is why the controller has to outlive the release (`lbc_ready`, see `variables.tf` below). By the time `terraform_data.byoc_logs_secrets` is destroyed, the ALB, its target groups and its security group are gone, so its destroy provisioner only deletes the two secrets its create step made. It used to delete the namespace too, as a 600-second barrier; that wait is gone. In lab destroys on 2026-11-25 the ALB disappeared about 5 s into the uninstall, the Ingress when the uninstall returned (25 to 31 s), and the namespace delete that used to follow took 9 s. The slow deletes seen earlier (6 min 46 s on 2026-10-31) came from the Karpenter instance sweep that `a7cef89` removed from QuickLab, which left BYOC Logs' pods `Terminating` on terminated nodes.
 
-If a finalizer never clears, the uninstall fails at the release's `timeout` (600 s) and stops the destroy, so a leaked ALB can't pass silently. The namespace stays, empty, when only CloudPrem is switched off; it goes with the cluster.
+If a finalizer never clears, the uninstall fails at the release's `timeout` (600 s) and stops the destroy, so a leaked ALB can't pass silently. The namespace stays, empty, when only BYOC Logs is switched off; it goes with the cluster.
 
 ### Secrets Manager recovery windows are zeroed
 
-`aws_secretsmanager_secret.cloudprem_ingress_endpoint` sets `recovery_window_in_days = 0`, matching `module.datadog_secrets`. The 30-day default keeps a secret's name reserved after destroy, so rebuilding at the same `uid` fails with "already scheduled for deletion": a destroy that reports success but blocks the next apply, which single-shot destroy exists to rule out.
+`aws_secretsmanager_secret.byoc_logs_ingress_endpoint` sets `recovery_window_in_days = 0`, matching `module.datadog_secrets`. The 30-day default keeps a secret's name reserved after destroy, so rebuilding at the same `uid` fails with "already scheduled for deletion": a destroy that reports success but blocks the next apply, which single-shot destroy exists to rule out.
 
 ### RDS password character set
 
-`random_password.cloudprem_db` sets `override_special` explicitly: RDS rejects `/`, `@`, `"`, and space in `MasterUserPassword`. The value is separately `urlencode`d where it is composed into the metastore connection string.
+`random_password.byoc_logs_db` sets `override_special` explicitly: RDS rejects `/`, `@`, `"`, and space in `MasterUserPassword`. The value is separately `urlencode`d where it is composed into the metastore connection string.
 
 ## cloudtrail.tf
 
@@ -92,7 +92,7 @@ Bucket ACLs are a leftover: `aws_s3_bucket_ownership_controls.cur` keeps them en
 
 Creating the CCM config immediately after the AWS integration races Datadog's Cloud Cost service, which has to see the new integration before it can assume the role and read the bucket. Under the legacy `datadog_aws_cur_config` resource that race had no read-only signal to wait on; it surfaced as a `BUCKET_ACCESS` failure about a second after the integration was created.
 
-CUR 2.0 makes it observable. `POST /api/v2/integration/aws/validate_ccm_config` runs the same role-assumption and S3 checks and returns a structured `issues` list, so `terraform_data.datadog_ccm_config_ready` waits on a real condition instead of a sleep. It reads the `workflow-automation` API and application keys from Secrets Manager rather than taking them as module inputs, which keeps them out of state and matches how `cloudprem.tf` does the same thing. `datadog_integration_aws_account_ccm_config` depends on this gate, so the gate must never list that resource in its own `depends_on`.
+CUR 2.0 makes it observable. `POST /api/v2/integration/aws/validate_ccm_config` runs the same role-assumption and S3 checks and returns a structured `issues` list, so `terraform_data.datadog_ccm_config_ready` waits on a real condition instead of a sleep. It reads the `workflow-automation` API and application keys from Secrets Manager rather than taking them as module inputs, which keeps them out of state and matches how `byoc-logs.tf` does the same thing. `datadog_integration_aws_account_ccm_config` depends on this gate, so the gate must never list that resource in its own `depends_on`.
 
 `datadog_integration_aws_account_ccm_config` is a subresource of the AWS account config (`/api/v2/integration/aws/accounts/{id}/ccm_config`), so its dependency on the integration is an attribute reference rather than a `depends_on`.
 
@@ -118,7 +118,7 @@ With `observability_collector = "ddagent"` (`local.cluster_agent`), this install
 
 ### The Operator chart floats on the newest stable release
 
-`local.datadog_operator_helm_chart_version` is the newest entry in `https://helm.datadoghq.com/index.yaml` (`data.http.datadog_helm_index`, shared with CloudPrem) that isn't a prerelease, with no fallback. The floor is Operator 1.26, the first that manages the Datadog CSI driver, which single-step instrumentation's `csi` injection mode needs. Floating means a change to the `DatadogAgent` schema shows up at apply: Operator 1.31 removed `features.serviceDiscovery.networkStats`, and the API server rejected the old manifest under strict decoding.
+`local.datadog_operator_helm_chart_version` is the newest entry in `https://helm.datadoghq.com/index.yaml` (`data.http.datadog_helm_index`, shared with BYOC Logs) that isn't a prerelease, with no fallback. The floor is Operator 1.26, the first that manages the Datadog CSI driver, which single-step instrumentation's `csi` injection mode needs. Floating means a change to the `DatadogAgent` schema shows up at apply: Operator 1.31 removed `features.serviceDiscovery.networkStats`, and the API server rejected the old manifest under strict decoding.
 
 ### Single-step instrumentation mounts its tracers through the CSI driver
 
@@ -156,7 +156,7 @@ _Inline._
 
 ### The Helm provider is declared but not configured
 
-`provider.tf` declares `helm` in `required_providers` without a `provider` block. A child module states which providers its resources need and inherits configuration from the root. `helm_release.cloudprem` and `helm_release.datadog_operator` previously relied on Terraform inferring the provider from the resource type prefix, which left this module's version constraint unexpressed.
+`provider.tf` declares `helm` in `required_providers` without a `provider` block. A child module states which providers its resources need and inherits configuration from the root. `helm_release.byoc_logs` and `helm_release.datadog_operator` previously relied on Terraform inferring the provider from the resource type prefix, which left this module's version constraint unexpressed.
 
 ### The datadog provider needs an API key and an application key
 
@@ -179,7 +179,7 @@ An application key can belong to a person or to a service account. A service acc
 
 To tell the keys apart, check the API key alone first with `GET /api/v1/validate` (200 for a valid key, 403 for an invalid one); if that passes and the pair is rejected, the application key is the one at fault. A new key can take a few seconds to be accepted.
 
-The module also mints its own API keys (for the Agent, the forwarder and CloudPrem), so the credentials the caller supplies are used only for Terraform's management calls and never reach a lab.
+The module also mints its own API keys (for the Agent, the forwarder and BYOC Logs), so the credentials the caller supplies are used only for Terraform's management calls and never reach a lab.
 
 ## variables.tf
 
@@ -193,11 +193,11 @@ The module is a separate root from the caller's Cluster component, so it cannot 
 
 The caller wraps each in `try(..., null)` so the arguments still resolve when its Cluster component is off (`karpenter_ready` is also null whenever the cluster autoscaler is not Karpenter). Which resource each one names is the entire point, so none of them should be repointed without working out what edge is being given up. `kubeconfig_ready` in particular must name the anchor that owns the kubeconfig's `rm -f` and not the resource that writes the file: naming the writer would leave this module's `kubectl` provisioners unordered against that delete and able to lose the kubeconfig mid-destroy. Each variable's `description` is the one-line version and points back here.
 
-All three are anchored on `terraform_data.cloudprem_secrets`, which sits between the release and the controller: the release depends on it, so on destroy the release is uninstalled first, then it, and only then the controller and the NodePool.
+All three are anchored on `terraform_data.byoc_logs_secrets`, which sits between the release and the controller: the release depends on it, so on destroy the release is uninstalled first, then it, and only then the controller and the NodePool.
 
 - `kubeconfig_ready` is about authentication, and works in both directions: the module's `kubectl` provisioners need the file to exist on create and to still exist on destroy.
-- `lbc_ready` is about credentials, and exists for destroy. The CloudPrem chart creates an Ingress that the load balancer controller reconciles into an ALB and holds `ingress.k8s.aws/resources` on. Terraform destroys dependents first, so making the release's dependency depend on the controller keeps the controller alive until the release is uninstalled, and Helm's uninstall waits for the Ingress to disappear. Without the edge the two are siblings, both merely downstream of the kubeconfig, the controller can be uninstalled first, and the Ingress then keeps a finalizer nobody clears: the uninstall waits until its timeout and the ALB leaks.
-- `karpenter_ready` is about capacity, also for destroy, and carries the caller's Karpenter resources. CloudPrem's pods run on Karpenter-provisioned nodes, and deleting the NodePool starts draining them. Unordered, the NodePool delete and the release's uninstall are siblings, so Karpenter starts draining nodes that still hold running CloudPrem pods. That delete is bounded and unguarded, so a drain that runs past its bound fails the destroy. Ordering the NodePool after the release means the nodes are already empty when the NodePool goes. On create the same edge correctly makes CloudPrem wait for a NodePool to exist, so its pods have somewhere to schedule instead of sitting `Pending` against the release's atomic timeout.
+- `lbc_ready` is about credentials, and exists for destroy. The BYOC Logs chart creates an Ingress that the load balancer controller reconciles into an ALB and holds `ingress.k8s.aws/resources` on. Terraform destroys dependents first, so making the release's dependency depend on the controller keeps the controller alive until the release is uninstalled, and Helm's uninstall waits for the Ingress to disappear. Without the edge the two are siblings, both merely downstream of the kubeconfig, the controller can be uninstalled first, and the Ingress then keeps a finalizer nobody clears: the uninstall waits until its timeout and the ALB leaks.
+- `karpenter_ready` is about capacity, also for destroy, and carries the caller's Karpenter resources. BYOC Logs' pods run on Karpenter-provisioned nodes, and deleting the NodePool starts draining them. Unordered, the NodePool delete and the release's uninstall are siblings, so Karpenter starts draining nodes that still hold running BYOC Logs pods. That delete is bounded and unguarded, so a drain that runs past its bound fails the destroy. Ordering the NodePool after the release means the nodes are already empty when the NodePool goes. On create the same edge correctly makes BYOC Logs wait for a NodePool to exist, so its pods have somewhere to schedule instead of sitting `Pending` against the release's atomic timeout.
 
 ## tests
 
@@ -226,9 +226,9 @@ Having a contract suite at all matters because this module became independently 
 
 Three data sources are filters rather than decorations. `local.include_metric_namespaces` is intersected against `datadog_integration_aws_available_namespaces`, `var.autosubscribe_log_sources` against `datadog_integration_aws_available_logs_services`, and `datadog_integration_aws_iam_permissions` drives the policy chunking. A mock provider left to generate its own values returns empty lists, which silently reduces every filtered result to `[]` — and an assertion that a filtered list came back empty then passes for entirely the wrong reason. `tests/mocks/datadog/` pins all three.
 
-The same applies to `tests/mocks/aws/`, for a different reason: `aws_iam_policy` rejects a policy document that is not JSON, and CloudPrem's security group module rejects a `cidr_block` that is not a CIDR, so generated random strings fail at plan. Account, region, and partition are pinned as well, so the name-length assertions are deterministic.
+The same applies to `tests/mocks/aws/`, for a different reason: `aws_iam_policy` rejects a policy document that is not JSON, and BYOC Logs' security group module rejects a `cidr_block` that is not a CIDR, so generated random strings fail at plan. Account, region, and partition are pinned as well, so the name-length assertions are deterministic.
 
-`tests/mocks/http/` exists because the forwarder module calls `jsondecode()` on its version manifest with no `try()` around it. One mock covers every `http` data source, because `mock_data` keys on the type, not the address, so `data.http.datadog_helm_index` gets the same body. `yamldecode` parses JSON, so the body's `entries` supplies the Operator chart version (with a prerelease listed first, to test that it's skipped); the lookup for `entries["cloudprem"]` misses, and CloudPrem's `try()` falls back to its pinned version. Tests that care about chart resolution override the data source with a YAML fixture of their own.
+`tests/mocks/http/` exists because the forwarder module calls `jsondecode()` on its version manifest with no `try()` around it. One mock covers every `http` data source, because `mock_data` keys on the type, not the address, so `data.http.datadog_helm_index` gets the same body. `yamldecode` parses JSON, so the body's `entries` supplies the Operator chart version (with a prerelease listed first, to test that it's skipped); the lookup for `entries["cloudprem"]` misses, and the BYOC Logs `try()` falls back to its pinned version. Tests that care about chart resolution override the data source with a YAML fixture of their own.
 
 ### The random and local providers are used for real
 
@@ -250,4 +250,4 @@ The forwarder module carries its own `dd_site` allowlist that omits `uk1.datadog
 
 Plan-mode tests assert against fixtures, which say what we already believe. Two things only the real API can report, so they live in `tests/integration-basic.tftest.hcl`: whether Datadog still advertises every namespace and log source the module asks for, since anything it does not is dropped with no error; and whether the live permission list still chunks under the 6144-byte managed policy limit, since that list grows whenever Datadog adds a permission, with no change to this repository.
 
-One limitation is worth knowing about the greenfield regression test in `tests/gates.tftest.hcl`. Terraform test cannot supply a genuinely unknown value, so `cluster_name = null` stands in for one. That is faithful for the property under test — re-deriving a gate from the name drops the count to zero and fails the test — but it diverges in one way: a literal null trips `aws_eks_pod_identity_association`'s required-attribute check where an unknown would plan cleanly, which is why that run leaves CloudPrem off.
+One limitation is worth knowing about the greenfield regression test in `tests/gates.tftest.hcl`. Terraform test cannot supply a genuinely unknown value, so `cluster_name = null` stands in for one. That is faithful for the property under test — re-deriving a gate from the name drops the count to zero and fails the test — but it diverges in one way: a literal null trips `aws_eks_pod_identity_association`'s required-attribute check where an unknown would plan cleanly, which is why that run leaves BYOC Logs off.

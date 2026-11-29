@@ -37,10 +37,10 @@ resource "terraform_data" "datadog_tags" {
   input = var.datadog_tags
 }
 
-resource "aws_ssm_association" "datadog_agent_cloudprem_logs" {
-  count            = local.quicklab_cluster_enabled && local.server_agent && var.create_byoc_k8s_deployments && contains(var.server_os, "linux") ? 1 : 0
+resource "aws_ssm_association" "datadog_agent_byoc_logs" {
+  count            = local.quicklab_cluster_enabled && local.server_agent && var.enable_byoc_logs && contains(var.server_os, "linux") ? 1 : 0
   name             = "AWS-RunShellScript"
-  association_name = "datadog-agent-cloudprem-logs_${var.prefix}-${var.uid}"
+  association_name = "datadog-agent-byoc-logs_${var.prefix}-${var.uid}"
 
   # quicklab-id alone also matches the cluster's nodes
   targets {
@@ -68,12 +68,12 @@ resource "aws_ssm_association" "datadog_agent_cloudprem_logs" {
       "for i in $(seq 60); do systemctl cat datadog-agent >/dev/null 2>&1 && break; sleep 10; done",
       "sudo touch /etc/datadog-agent/environment",
       "sudo sed -i '/^DD_LOGS_CONFIG_/d' /etc/datadog-agent/environment",
-      "printf 'DD_LOGS_CONFIG_LOGS_DD_URL=http://${data.aws_lb.cloudprem_ingress[0].dns_name}:80\\nDD_LOGS_CONFIG_FORCE_USE_HTTP=true\\nDD_LOGS_CONFIG_EXPECTED_TAGS_DURATION=87600h\\n' | sudo tee -a /etc/datadog-agent/environment",
+      "printf 'DD_LOGS_CONFIG_LOGS_DD_URL=http://${data.aws_lb.byoc_logs_ingress[0].dns_name}:80\\nDD_LOGS_CONFIG_FORCE_USE_HTTP=true\\nDD_LOGS_CONFIG_EXPECTED_TAGS_DURATION=87600h\\n' | sudo tee -a /etc/datadog-agent/environment",
       "sudo systemctl restart datadog-agent"
     ])
   }
 
-  depends_on = [aws_secretsmanager_secret_version.cloudprem_ingress_endpoint]
+  depends_on = [aws_secretsmanager_secret_version.byoc_logs_ingress_endpoint]
 }
 
 # Fleet Automation configures the log sources but cannot change host permissions: the
@@ -216,7 +216,7 @@ resource "datadog_workflow_automation" "agent_config" {
                           }
                           logs_enabled = true
                           logs_config = {
-                            # logs_dd_url                  = try("https://${data.aws_lb.cloudprem_ingress[0].dns_name}", null) #! (August, 2026) setting logs_dd_url is not supported in fleet automation: https://github.com/DataDog/dd-source/blob/84e3366b38b818ff147c662af5e59e09bb35f550/domains/remote-config/shared/libs/config-validator/schemas/INSTALLER_CONFIG/datadog.json#L616
+                            # logs_dd_url                  = try("https://${data.aws_lb.byoc_logs_ingress[0].dns_name}", null) #! (August, 2026) setting logs_dd_url is not supported in fleet automation: https://github.com/DataDog/dd-source/blob/84e3366b38b818ff147c662af5e59e09bb35f550/domains/remote-config/shared/libs/config-validator/schemas/INSTALLER_CONFIG/datadog.json#L616
                             file_wildcard_selection_mode = "by_modification_time"
                           }
                         }

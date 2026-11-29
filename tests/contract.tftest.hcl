@@ -25,14 +25,14 @@ variables {
 #
 # The input is the Datadog *site parameter* in domain form, the DD_SITE convention, and
 # all eight call sites consume it that way: DD_SITE for the forwarder and the cost
-# manager, DATADOG_SITE for CloudPrem and the Agent manifest, site for the Operator and
+# manager, DATADOG_SITE for BYOC Logs and the Agent manifest, site for the Operator and
 # the SSM installation documents, and base_url = "https://api.${var.datadog_site}" for
 # the Actions connection.
 #
 # The region code is the obvious wrong guess, since that is the label the Datadog UI and
 # most of its documentation put in front of a user. Passing US1 did already fail before
 # this validation existed, but only from inside the third-party forwarder submodule, and
-# only on the forwarder path: the Agent, Operator, and CloudPrem paths would have gone on
+# only on the forwarder path: the Agent, Operator, and BYOC Logs paths would have gone on
 # to build URLs like https://api.US1 and failed at runtime instead.
 
 run "rejects_a_region_code_in_place_of_a_site" {
@@ -131,29 +131,29 @@ run "accepts_both_supported_operating_systems" {
   }
 }
 
-## cloudprem_retention
+## byoc_logs_retention
 #
-# The value drives an S3 lifecycle expiration as well as the CloudPrem index setting, and
+# The value drives an S3 lifecycle expiration as well as the BYOC Logs index setting, and
 # a lifecycle expiration of zero days deletes objects as soon as they land.
 
-run "rejects_zero_cloudprem_retention" {
+run "rejects_zero_byoc_logs_retention" {
   command = plan
 
   variables {
-    cloudprem_retention = 0
+    byoc_logs_retention = 0
   }
 
-  expect_failures = [var.cloudprem_retention]
+  expect_failures = [var.byoc_logs_retention]
 }
 
-run "rejects_negative_cloudprem_retention" {
+run "rejects_negative_byoc_logs_retention" {
   command = plan
 
   variables {
-    cloudprem_retention = -1
+    byoc_logs_retention = -1
   }
 
-  expect_failures = [var.cloudprem_retention]
+  expect_failures = [var.byoc_logs_retention]
 }
 
 ## Required and optional inputs

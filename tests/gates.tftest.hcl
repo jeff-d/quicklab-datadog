@@ -49,76 +49,76 @@ run "cluster_enabled_adds_the_operator" {
     error_message = "The Operator chart should be the newest stable entry in the Helm index, skipping prereleases, got: ${helm_release.datadog_operator[0].version}"
   }
 
-  # The operator alone does not imply CloudPrem; that needs the second flag.
+  # The operator alone does not imply BYOC Logs; that needs the second flag.
   assert {
-    condition     = length(helm_release.cloudprem) == 0
-    error_message = "CloudPrem should not deploy without create_byoc_k8s_deployments."
+    condition     = length(helm_release.byoc_logs) == 0
+    error_message = "BYOC Logs should not deploy without enable_byoc_logs."
   }
 }
 
-run "byoc_with_cluster_adds_cloudprem" {
+run "byoc_with_cluster_adds_byoc_logs" {
   command = plan
 
   variables {
     cluster_enabled             = true
     cluster_name                = "quicklab-ab12-cluster"
-    create_byoc_k8s_deployments = true
+    enable_byoc_logs = true
     vpc_id                      = "vpc-0123456789abcdef0"
   }
 
   assert {
-    condition     = contains(keys(datadog_api_key.this), "cloudprem")
-    error_message = "Enabling BYOC should mint a dedicated cloudprem API key."
+    condition     = contains(keys(datadog_api_key.this), "byoc-logs")
+    error_message = "Enabling BYOC should mint a dedicated BYOC Logs API key."
   }
 
   assert {
-    condition     = length(helm_release.cloudprem) == 1
-    error_message = "Enabling BYOC with a cluster should deploy the CloudPrem chart."
+    condition     = length(helm_release.byoc_logs) == 1
+    error_message = "Enabling BYOC with a cluster should deploy the BYOC Logs chart."
   }
 
   assert {
-    condition     = length(aws_s3_bucket.cloudprem) == 1
-    error_message = "CloudPrem requires its own S3 bucket for indexed log storage."
+    condition     = length(aws_s3_bucket.byoc_logs) == 1
+    error_message = "BYOC Logs requires its own S3 bucket for indexed log storage."
   }
 
   assert {
-    condition     = length(aws_eks_pod_identity_association.cloudprem) == 1
-    error_message = "CloudPrem's service account needs a Pod Identity association to reach S3."
+    condition     = length(aws_eks_pod_identity_association.byoc_logs) == 1
+    error_message = "BYOC Logs's service account needs a Pod Identity association to reach S3."
   }
 
   # 32 characters is the AWS limit for an ALB name, and this one is assembled from
   # caller-supplied prefix and uid, so the margin is not visible at the call site.
   assert {
-    condition     = length("${var.prefix}-${var.uid}-datadog-cloudprem") <= 32
-    error_message = "The CloudPrem internal load balancer name exceeds the 32-character ALB limit."
+    condition     = length("${var.prefix}-${var.uid}-datadog-byoc-logs") <= 32
+    error_message = "The BYOC Logs internal load balancer name exceeds the 32-character ALB limit."
   }
 }
 
 # BYOC without a cluster has nowhere to run, and the flags are independent inputs, so
 # nothing stops a caller setting it. This pins what actually happens today: the API key
-# is still minted, but no CloudPrem infrastructure is. Asserting it makes the behavior a
+# is still minted, but no BYOC Logs infrastructure is. Asserting it makes the behavior a
 # decision rather than an accident, and makes any future change to it deliberate.
 run "byoc_without_cluster_mints_key_but_builds_nothing" {
   command = plan
 
   variables {
     cluster_enabled             = false
-    create_byoc_k8s_deployments = true
+    enable_byoc_logs = true
   }
 
   assert {
-    condition     = contains(keys(datadog_api_key.this), "cloudprem")
-    error_message = "The cloudprem API key is gated only on create_byoc_k8s_deployments."
+    condition     = contains(keys(datadog_api_key.this), "byoc-logs")
+    error_message = "The BYOC Logs API key is gated only on enable_byoc_logs."
   }
 
   assert {
-    condition     = length(helm_release.cloudprem) == 0
-    error_message = "CloudPrem must not deploy without a cluster to deploy it into."
+    condition     = length(helm_release.byoc_logs) == 0
+    error_message = "BYOC Logs must not deploy without a cluster to deploy it into."
   }
 
   assert {
-    condition     = length(aws_s3_bucket.cloudprem) == 0
-    error_message = "CloudPrem's bucket must not be created without a cluster."
+    condition     = length(aws_s3_bucket.byoc_logs) == 0
+    error_message = "BYOC Logs's bucket must not be created without a cluster."
   }
 }
 
@@ -130,7 +130,7 @@ run "byoc_without_cluster_mints_key_but_builds_nothing" {
 # Terraform test cannot supply a genuinely unknown value, so null stands in for one. The
 # proxy is faithful for the property under test -- if anyone re-derives a gate from the
 # name, as in `var.cluster_name != null`, the count drops to zero and this fails -- but
-# it diverges in one way, which is why CloudPrem is deliberately left off here: a literal
+# it diverges in one way, which is why BYOC Logs is deliberately left off here: a literal
 # null trips aws_eks_pod_identity_association's required-attribute check, where a
 # genuinely unknown value would plan cleanly.
 run "greenfield_cluster_name_unknown_still_gates_on_the_flag" {
@@ -172,7 +172,7 @@ run "server_enabled_installs_the_agent_once_per_os" {
 
   assert {
     condition     = length(aws_ssm_association.datadog_agent_log_permissions) == 1
-    error_message = "A linux server running the Agent should get the log-permissions association, with or without CloudPrem."
+    error_message = "A linux server running the Agent should get the log-permissions association, with or without BYOC Logs."
   }
 }
 
@@ -187,7 +187,7 @@ run "server_with_otelcol_skips_agent_installation" {
     observability_collector     = "otelcol"
     cluster_enabled             = true
     cluster_name                = "quicklab-ab12-cluster"
-    create_byoc_k8s_deployments = true
+    enable_byoc_logs = true
     vpc_id                      = "vpc-0123456789abcdef0"
   }
 
@@ -197,8 +197,8 @@ run "server_with_otelcol_skips_agent_installation" {
   }
 
   assert {
-    condition     = length(aws_ssm_association.datadog_agent_cloudprem_logs) == 0
-    error_message = "observability_collector = \"otelcol\" should suppress the CloudPrem log-tailing association too."
+    condition     = length(aws_ssm_association.datadog_agent_byoc_logs) == 0
+    error_message = "observability_collector = \"otelcol\" should suppress the BYOC Logs log-tailing association too."
   }
 
   assert {
@@ -207,11 +207,11 @@ run "server_with_otelcol_skips_agent_installation" {
   }
 }
 
-# Tailing CloudPrem's logs needs a server to run the Agent on and a CloudPrem to tail,
-# and CloudPrem in turn needs the cluster. This association reads the ingress ALB data
+# Tailing BYOC Logs's logs needs a server to run the Agent on and a BYOC Logs to tail,
+# and BYOC Logs in turn needs the cluster. This association reads the ingress ALB data
 # source, so its gate has to match that data source's gate exactly; the pair of runs
 # below is the regression test for them drifting apart.
-run "cloudprem_log_tailing_with_server_cluster_and_byoc" {
+run "byoc_log_tailing_with_server_cluster_and_byoc" {
   command = plan
 
   variables {
@@ -219,40 +219,40 @@ run "cloudprem_log_tailing_with_server_cluster_and_byoc" {
     server_os                   = ["linux"]
     cluster_enabled             = true
     cluster_name                = "quicklab-ab12-cluster"
-    create_byoc_k8s_deployments = true
+    enable_byoc_logs = true
     vpc_id                      = "vpc-0123456789abcdef0"
   }
 
   assert {
-    condition     = length(aws_ssm_association.datadog_agent_cloudprem_logs) == 1
-    error_message = "A server plus a cluster plus BYOC should create the CloudPrem log-tailing association."
+    condition     = length(aws_ssm_association.datadog_agent_byoc_logs) == 1
+    error_message = "A server plus a cluster plus BYOC should create the BYOC Logs log-tailing association."
   }
 
   assert {
-    condition     = contains([for t in aws_ssm_association.datadog_agent_cloudprem_logs[0].targets : t.key], "tag:os")
-    error_message = "The CloudPrem log-tailing association should target servers by os, or it also runs on the cluster's nodes."
+    condition     = contains([for t in aws_ssm_association.datadog_agent_byoc_logs[0].targets : t.key], "tag:os")
+    error_message = "The BYOC Logs log-tailing association should target servers by os, or it also runs on the cluster's nodes."
   }
 }
 
-run "cloudprem_log_tailing_without_a_cluster" {
+run "byoc_log_tailing_without_a_cluster" {
   command = plan
 
   variables {
     create_server               = true
     server_os                   = ["linux"]
     cluster_enabled             = false
-    create_byoc_k8s_deployments = true
+    enable_byoc_logs = true
   }
 
   assert {
-    condition     = length(aws_ssm_association.datadog_agent_cloudprem_logs) == 0
-    error_message = "Without a cluster there is no CloudPrem ingress to tail, and creating the association indexes an empty data source."
+    condition     = length(aws_ssm_association.datadog_agent_byoc_logs) == 0
+    error_message = "Without a cluster there is no BYOC Logs ingress to tail, and creating the association indexes an empty data source."
   }
 }
 
 # With the OpenTelemetry collector, QuickLab installs kube-stack on the cluster instead, so the
 # Operator, the DatadogAgent and the Operator's API key are left out. The application key stays:
-# CloudPrem's deregistration reads it.
+# BYOC Logs's deregistration reads it.
 run "cluster_with_otelcol_skips_the_operator" {
   command = plan
 
@@ -260,7 +260,7 @@ run "cluster_with_otelcol_skips_the_operator" {
     observability_collector     = "otelcol"
     cluster_enabled             = true
     cluster_name                = "quicklab-ab12-cluster"
-    create_byoc_k8s_deployments = true
+    enable_byoc_logs = true
     vpc_id                      = "vpc-0123456789abcdef0"
   }
 
@@ -271,12 +271,12 @@ run "cluster_with_otelcol_skips_the_operator" {
 
   assert {
     condition     = !contains(keys(datadog_api_key.this), "kubernetes-operator") && contains(keys(datadog_application_key.this), "kubernetes-operator")
-    error_message = "With \"otelcol\", only the kubernetes-operator application key (for CloudPrem) should remain, got API keys: ${join(", ", keys(datadog_api_key.this))}"
+    error_message = "With \"otelcol\", only the kubernetes-operator application key (for BYOC Logs) should remain, got API keys: ${join(", ", keys(datadog_api_key.this))}"
   }
 
   assert {
-    condition     = length(helm_release.cloudprem) == 1
-    error_message = "CloudPrem doesn't need the Operator and should still deploy with \"otelcol\"."
+    condition     = length(helm_release.byoc_logs) == 1
+    error_message = "BYOC Logs doesn't need the Operator and should still deploy with \"otelcol\"."
   }
 }
 

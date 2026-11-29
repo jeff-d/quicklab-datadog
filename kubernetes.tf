@@ -162,10 +162,10 @@ resource "local_file" "datadog_agent_manifest" {
       DATADOG_AGENT_DEPLOYMENT       = local.datadog_agent_deployment
       APM_INSTRUMENTATION_NAMESPACES = var.apm_instrumentation_namespaces
       DATADOG_TAGS                   = [for k, v in local.datadog_tags : "${k}:${v}" if v != null]
-      # Scheme is required: without http:// the Agent defaults to HTTPS/TLS, CloudPrem
+      # Scheme is required: without http:// the Agent defaults to HTTPS/TLS, BYOC Logs
       # indexers speak plain HTTP on 7280, and the Agent falls back to TLS-TCP which
       # never ingest. Docs: https://docs.datadoghq.com/cloudprem/ingest/agent/
-      CLOUDPREM_INDEXER_URL = var.create_byoc_k8s_deployments ? "http://cloudprem-indexer.${local.cloudprem.namespace}.svc.cluster.local:7280" : ""
+      BYOC_LOGS_INDEXER_URL = var.enable_byoc_logs ? "http://cloudprem-indexer.${local.byoc_logs.namespace}.svc.cluster.local:7280" : ""
     }
   )
   filename        = "${path.module}/templates/DatadogAgent-deployment.yaml"
@@ -174,9 +174,9 @@ resource "local_file" "datadog_agent_manifest" {
 
 resource "terraform_data" "datadog_agent_manifest" {
   count = local.cluster_agent ? 1 : 0
-  # Deliberately not ordered after helm_release.cloudprem: the CR references CloudPrem only as
+  # Deliberately not ordered after helm_release.byoc_logs: the CR references BYOC Logs only as
   # a DNS string, never as a Kubernetes object, so the edge buys no correctness and instead
-  # couples failures. helm_release.cloudprem sets atomic = true, so a failed CloudPrem install
+  # couples failures. helm_release.byoc_logs sets atomic = true, so a failed BYOC Logs install
   # errors the apply and the CR would never be applied at all, taking out metrics, APM, live
   # processes, and orchestrator explorer along with logs. The Agent self-heals instead: the
   # logs agent retries a missing destination indefinitely with backpressure, and file-tailer

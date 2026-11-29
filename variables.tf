@@ -17,7 +17,7 @@ variable "uid" {
 variable "vpc_id" {
   type        = string
   default     = null
-  description = "ID of the VPC hosting CloudPrem. Only read when `cluster_enabled` and `create_byoc_k8s_deployments` are both true; omit otherwise."
+  description = "ID of the VPC hosting BYOC Logs. Only read when `cluster_enabled` and `enable_byoc_logs` are both true; omit otherwise."
 }
 variable "datadog_site" {
   type        = string
@@ -92,25 +92,25 @@ variable "cluster_enabled" {
   default     = false
   description = "Whether the caller's Cluster component is enabled. Gates the module's cluster resources. Pass the caller's `create_cluster`, not a value derived from `cluster_name`, which is unknown until apply (see the readme)."
 }
-variable "create_byoc_k8s_deployments" {
+variable "enable_byoc_logs" {
   type        = bool
-  description = "Deploys CloudPrem, Datadog's bring-your-own-cloud log store, in the cluster. Requires `cluster_enabled`."
+  description = "Whether to enable BYOC Logs, Datadog's log management in your own cloud. It runs in the cluster, so it requires `cluster_enabled`."
   default     = false
 }
-variable "cloudprem_retention" {
+variable "byoc_logs_retention" {
   type        = number
   default     = 7
-  description = "Days to retain logs in the CloudPrem index, in both its retention settings and the S3 bucket's lifecycle rule. Must be positive."
+  description = "Days to retain logs in the BYOC Logs index, in both its retention settings and the S3 bucket's lifecycle rule. Must be positive."
 
   validation {
-    condition     = var.cloudprem_retention > 0
+    condition     = var.byoc_logs_retention > 0
     error_message = "Must be a positive number of days: an S3 lifecycle expiration of 0 deletes objects immediately."
   }
 }
-variable "cloudprem_chart_version" {
+variable "byoc_logs_chart_version" {
   type        = string
   default     = null
-  description = "CloudPrem Helm chart version. Null uses the newest chart from `helm.datadoghq.com`."
+  description = "BYOC Logs Helm chart version. Null uses the newest chart from `helm.datadoghq.com`."
 }
 variable "enable_cloud_security" {
   type        = bool
@@ -120,15 +120,15 @@ variable "enable_cloud_security" {
 variable "kubeconfig_ready" {
   type        = any
   default     = null
-  description = "Reference carrier, never read: orders `helm_release.datadog_operator`, `helm_release.cloudprem` and `terraform_data.cloudprem_secrets` after the Cluster component writes its kubeconfig (see the readme)."
+  description = "Reference carrier, never read: orders `helm_release.datadog_operator`, `helm_release.byoc_logs` and `terraform_data.byoc_logs_secrets` after the Cluster component writes its kubeconfig (see the readme)."
 }
 variable "lbc_ready" {
   type        = any
   default     = null
-  description = "Reference carrier, never read: orders `terraform_data.cloudprem_secrets` after the Cluster component's aws-load-balancer-controller release, so the controller outlives the CloudPrem release on destroy (see the readme)."
+  description = "Reference carrier, never read: orders `terraform_data.byoc_logs_secrets` after the Cluster component's aws-load-balancer-controller release, so the controller outlives the BYOC Logs release on destroy (see the readme)."
 }
 variable "karpenter_ready" {
   type        = any
   default     = null
-  description = "Reference carrier, never read: orders `terraform_data.cloudprem_secrets` after the Cluster component's Karpenter NodePool and EC2NodeClass. Null when the cluster is disabled or `cluster_autoscaler` is not `karpenter` (see the readme)."
+  description = "Reference carrier, never read: orders `terraform_data.byoc_logs_secrets` after the Cluster component's Karpenter NodePool and EC2NodeClass. Null when the cluster is disabled or `cluster_autoscaler` is not `karpenter` (see the readme)."
 }

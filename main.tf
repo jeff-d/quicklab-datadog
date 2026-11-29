@@ -21,8 +21,8 @@ locals {
   quicklab_cluster_enabled = var.cluster_enabled
 
   datadog_secrets = {
-    api_keys = concat(["agent-installation", "workflow-automation", "log-forwarder"], var.create_byoc_k8s_deployments ? ["cloudprem"] : [], local.cluster_agent ? ["kubernetes-operator"] : [])
-    # CloudPrem's deregistration also reads the kubernetes-operator application key, so it stays with any cluster.
+    api_keys = concat(["agent-installation", "workflow-automation", "log-forwarder"], var.enable_byoc_logs ? ["byoc-logs"] : [], local.cluster_agent ? ["kubernetes-operator"] : [])
+    # BYOC Logs' deregistration also reads the kubernetes-operator application key, so it stays with any cluster.
     app_keys = concat(["workflow-automation"], local.quicklab_cluster_enabled ? ["kubernetes-operator"] : [])
   }
 }

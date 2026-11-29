@@ -1,10 +1,10 @@
 data "aws_vpc" "quicklab" {
-  count = local.quicklab_cluster_enabled && var.create_byoc_k8s_deployments ? 1 : 0
+  count = local.quicklab_cluster_enabled && var.enable_byoc_logs ? 1 : 0
   id    = var.vpc_id
 }
 
 data "http" "datadog_helm_index" {
-  count = (local.quicklab_cluster_enabled && var.create_byoc_k8s_deployments) || local.cluster_agent ? 1 : 0
+  count = (local.quicklab_cluster_enabled && var.enable_byoc_logs) || local.cluster_agent ? 1 : 0
   url   = "https://helm.datadoghq.com/index.yaml"
 
   retry {
@@ -15,7 +15,7 @@ data "http" "datadog_helm_index" {
 }
 
 data "aws_subnets" "private" {
-  count = local.quicklab_cluster_enabled && var.create_byoc_k8s_deployments ? 1 : 0
+  count = local.quicklab_cluster_enabled && var.enable_byoc_logs ? 1 : 0
 
   filter {
     name   = "vpc-id"
@@ -29,79 +29,79 @@ data "aws_subnets" "private" {
 }
 
 locals {
-  cloudprem = {
+  byoc_logs = {
     namespace         = "dd"
     helm_release      = "cloudprem"
-    cluster_id        = "${var.prefix}-${var.uid}-cloudprem-${data.aws_partition.current.partition}-${data.aws_region.current.region}"
+    cluster_id        = "${var.prefix}-${var.uid}-byoc-logs-${data.aws_partition.current.partition}-${data.aws_region.current.region}"
     fullname_override = ""
     name_override     = ""
-    internal_lb_name  = "${var.prefix}-${var.uid}-${local.module}-cloudprem" # limit 32 characters
+    internal_lb_name  = "${var.prefix}-${var.uid}-${local.module}-byoc-logs" # limit 32 characters
   }
-  cloudprem_chart_version = local.quicklab_cluster_enabled && var.create_byoc_k8s_deployments ? (
+  byoc_logs_chart_version = local.quicklab_cluster_enabled && var.enable_byoc_logs ? (
     coalesce(
-      var.cloudprem_chart_version,
+      var.byoc_logs_chart_version,
       try(yamldecode(data.http.datadog_helm_index[0].response_body).entries["cloudprem"][0].version, "0.5.1")
     )
   ) : null
 }
 
-resource "local_file" "cloudprem_values" {
-  count = local.quicklab_cluster_enabled && var.create_byoc_k8s_deployments ? 1 : 0
+resource "local_file" "byoc_logs_values" {
+  count = local.quicklab_cluster_enabled && var.enable_byoc_logs ? 1 : 0
 
   content = templatefile(
-    "${path.module}/templates/cloudprem-values.tftpl",
+    "${path.module}/templates/byoc-logs-values.tftpl",
     {
       DATADOG_SITE         = var.datadog_site
-      INDEX_RETENTION      = var.cloudprem_retention
+      INDEX_RETENTION      = var.byoc_logs_retention
       AWS_ACCOUNT_ID       = data.aws_caller_identity.current.account_id
-      CLUSTER_ID           = local.cloudprem.cluster_id
-      FULLNAME_OVERRIDE    = local.cloudprem.fullname_override
-      NAME_OVERRIDE        = local.cloudprem.name_override
-      SERVICE_ACCOUNT_NAME = "${var.prefix}-${var.uid}-${local.module}-cloudprem"
-      S3_BUCKET_ID         = aws_s3_bucket.cloudprem[0].id
-      INTERNAL_LB_NAME     = local.cloudprem.internal_lb_name
+      CLUSTER_ID           = local.byoc_logs.cluster_id
+      FULLNAME_OVERRIDE    = local.byoc_logs.fullname_override
+      NAME_OVERRIDE        = local.byoc_logs.name_override
+      SERVICE_ACCOUNT_NAME = "${var.prefix}-${var.uid}-${local.module}-byoc-logs"
+      S3_BUCKET_ID         = aws_s3_bucket.byoc_logs[0].id
+      INTERNAL_LB_NAME     = local.byoc_logs.internal_lb_name
       VPC_CIDR             = data.aws_vpc.quicklab[0].cidr_block
     }
   )
-  filename        = "${path.module}/templates/cloudprem-values.yaml"
+  filename        = "${path.module}/templates/byoc-logs-values.yaml"
   file_permission = "0600"
 }
 
-resource "helm_release" "cloudprem" {
-  count = local.quicklab_cluster_enabled && var.create_byoc_k8s_deployments ? 1 : 0
-  # terraform_data.cloudprem_deregister is a create-time no-op; the edge exists so that on
+resource "helm_release" "byoc_logs" {
+  count = local.quicklab_cluster_enabled && var.enable_byoc_logs ? 1 : 0
+  # terraform_data.byoc_logs_deregister is a create-time no-op; the edge exists so that on
   # destroy Terraform uninstalls this release (the dependent) before running that resource's
   # deregistration provisioner. See the comment on that resource.
-  depends_on = [var.kubeconfig_ready, terraform_data.cloudprem_secrets, module.cloudprem_db,
-  local_file.cloudprem_values, terraform_data.cloudprem_deregister]
+  depends_on = [var.kubeconfig_ready, terraform_data.byoc_logs_secrets, module.byoc_logs_db,
+  local_file.byoc_logs_values, terraform_data.byoc_logs_deregister]
 
-  name       = local.cloudprem.helm_release
+  name       = local.byoc_logs.helm_release
   repository = "https://helm.datadoghq.com/" # https://artifacthub.io/packages/helm/datadog/"
   chart      = "cloudprem"
-  version    = local.cloudprem_chart_version
+  version    = local.byoc_logs_chart_version
 
   lint             = true
   upgrade_install  = true
-  namespace        = local.cloudprem.namespace
+  namespace        = local.byoc_logs.namespace
   create_namespace = true
   timeout          = 600 #* create time: ~8 minutes
   atomic           = true
   wait_for_jobs    = true
 
-  values = [local_file.cloudprem_values[0].content]
+  values = [local_file.byoc_logs_values[0].content]
 }
 
-resource "terraform_data" "cloudprem_secrets" {
-  count = local.quicklab_cluster_enabled && var.create_byoc_k8s_deployments ? 1 : 0
+resource "terraform_data" "byoc_logs_secrets" {
+  count = local.quicklab_cluster_enabled && var.enable_byoc_logs ? 1 : 0
   # Cluster-component resources are out of scope here, so all three edges arrive as opaque
-  # variables. They are anchored on this resource rather than on helm_release.cloudprem: the
+  # variables. They are anchored on this resource rather than on helm_release.byoc_logs: the
   # release depends on this resource, so on destroy the release is uninstalled first, then this
   # resource, and only then the controller and the NodePool. Helm's uninstall waits for the
   # Ingress to disappear, which needs the controller to clear its finalizer, so the controller
   # has to outlive the release.
   # See readme.md "Terraform Implementation Details / variables.tf".
   depends_on       = [var.kubeconfig_ready, var.lbc_ready, var.karpenter_ready]
-  triggers_replace = [var.cluster_name, local.cloudprem.namespace]
+  triggers_replace = [var.cluster_name, local.byoc_logs.namespace]
 
   provisioner "local-exec" {
     when    = create
@@ -112,14 +112,14 @@ resource "terraform_data" "cloudprem_secrets" {
     kubectl create secret generic cloudprem-metastore-uri --namespace $NAMESPACE --from-literal QW_METASTORE_URI="postgres://$USERNAME:$PASSWORD@$ADDRESS:$PORT/$DATABASE" --dry-run=client -o yaml | kubectl apply -f -
     EOT
     environment = {
-      NAMESPACE    = local.cloudprem.namespace
+      NAMESPACE    = local.byoc_logs.namespace
       CLUSTER_NAME = var.cluster_name
-      DD_API_KEY   = try(datadog_api_key.this["cloudprem"].key, null)
-      USERNAME     = module.cloudprem_db[0].db_instance_username
-      PASSWORD     = urlencode(random_password.cloudprem_db[0].result) # urlencode to prevent issues with special chars in the connection string
-      ADDRESS      = module.cloudprem_db[0].db_instance_address
-      PORT         = module.cloudprem_db[0].db_instance_port
-      DATABASE     = module.cloudprem_db[0].db_instance_name
+      DD_API_KEY   = try(datadog_api_key.this["byoc-logs"].key, null)
+      USERNAME     = module.byoc_logs_db[0].db_instance_username
+      PASSWORD     = urlencode(random_password.byoc_logs_db[0].result) # urlencode to prevent issues with special chars in the connection string
+      ADDRESS      = module.byoc_logs_db[0].db_instance_address
+      PORT         = module.byoc_logs_db[0].db_instance_port
+      DATABASE     = module.byoc_logs_db[0].db_instance_name
     }
   }
 
@@ -127,7 +127,7 @@ resource "terraform_data" "cloudprem_secrets" {
   # namespace: by the time it runs, Helm's uninstall has already waited for the Ingress (and so
   # its ALB) to be gone, so there is nothing left for the controller to clean up. A finalizer
   # that never clears fails that uninstall at its timeout instead. The namespace itself stays,
-  # empty, when only CloudPrem is switched off; it goes with the cluster.
+  # empty, when only BYOC Logs is switched off; it goes with the cluster.
   provisioner "local-exec" {
     when    = destroy
     command = <<-EOT
@@ -143,7 +143,7 @@ resource "terraform_data" "cloudprem_secrets" {
 
 }
 
-# CloudPrem registers itself with Datadog's control plane when the searcher pods dial out
+# BYOC Logs registers itself with Datadog's control plane when the searcher pods dial out
 # over the reverse WebSocket (CP_ENABLE_REVERSE_CONNECTION). Neither `helm uninstall` nor
 # `kubectl delete namespace` removes that registration -- the chart has only create-time jobs
 # (job-create-indices, job-create-sources) and no pre-delete hook -- so destroyed labs
@@ -151,7 +151,7 @@ resource "terraform_data" "cloudprem_secrets" {
 # exists only to carry a destroy-time provisioner that deletes the registration.
 #
 # The two depends_on edges look backwards because Terraform destroys dependents first:
-#   - helm_release.cloudprem depends on this resource, so the release is uninstalled first
+#   - helm_release.byoc_logs depends on this resource, so the release is uninstalled first
 #   - this resource depends on module.datadog_secrets, so it runs before those are deleted
 #     (recovery_window_in_days = 0) and, transitively, before datadog_api_key.this is
 #     revoked -- the secrets module consumes those keys via secret_string_wo
@@ -160,8 +160,8 @@ resource "terraform_data" "cloudprem_secrets" {
 # The endpoint is /api/unstable/, so it carries no compatibility guarantee: every failure
 # path warns and exits 0 rather than blocking a destroy. Requires jq, already a de facto
 # dependency of this repo.
-resource "terraform_data" "cloudprem_deregister" {
-  count      = local.quicklab_cluster_enabled && var.create_byoc_k8s_deployments ? 1 : 0
+resource "terraform_data" "byoc_logs_deregister" {
+  count      = local.quicklab_cluster_enabled && var.enable_byoc_logs ? 1 : 0
   depends_on = [module.datadog_secrets]
 
   # Destroy-time provisioners may only reference self, so every value the script needs is
@@ -171,9 +171,9 @@ resource "terraform_data" "cloudprem_deregister" {
   # These names reproduce module.datadog_secrets's own name expression.
   triggers_replace = {
     site           = var.datadog_site
-    cluster_id     = local.cloudprem.cluster_id
+    cluster_id     = local.byoc_logs.cluster_id
     region         = data.aws_region.current.region
-    api_key_secret = "${var.prefix}-${var.uid}-${local.module}-api-key-cloudprem"
+    api_key_secret = "${var.prefix}-${var.uid}-${local.module}-api-key-byoc-logs"
     app_key_secret = "${var.prefix}-${var.uid}-${local.module}-app-key-kubernetes-operator"
   }
 
@@ -221,12 +221,12 @@ resource "terraform_data" "cloudprem_deregister" {
   }
 }
 
-module "cloudprem_db" {
-  count   = local.quicklab_cluster_enabled && var.create_byoc_k8s_deployments ? 1 : 0
+module "byoc_logs_db" {
+  count   = local.quicklab_cluster_enabled && var.enable_byoc_logs ? 1 : 0
   source  = "terraform-aws-modules/rds/aws"
   version = "~> 6.0"
 
-  identifier = "${var.prefix}-${var.uid}-${local.module}-cloudprem"
+  identifier = "${var.prefix}-${var.uid}-${local.module}-byoc-logs"
 
   engine                     = "postgres"
   engine_version             = "17.9"
@@ -236,15 +236,15 @@ module "cloudprem_db" {
   allocated_storage          = 20
   storage_type               = "gp3"
 
-  db_name                     = "cloudprem"
-  username                    = "cloudprem"
-  password                    = random_password.cloudprem_db[0].result
+  db_name                     = "byoc_logs"
+  username                    = "byoc_logs"
+  password                    = random_password.byoc_logs_db[0].result
   manage_master_user_password = false # disable automatic password rotation via Secrets Manager
 
   db_subnet_group_name   = data.aws_vpc.quicklab[0].id
   create_db_subnet_group = true
   subnet_ids             = data.aws_subnets.private[0].ids # []
-  vpc_security_group_ids = [module.cloudprem_security_group[0].security_group_id]
+  vpc_security_group_ids = [module.byoc_logs_security_group[0].security_group_id]
 
   backup_retention_period = 0
   multi_az                = false
@@ -254,18 +254,18 @@ module "cloudprem_db" {
   tags = merge(local.cloud_resource_tags, {})
 }
 
-resource "random_password" "cloudprem_db" {
-  count            = local.quicklab_cluster_enabled && var.create_byoc_k8s_deployments ? 1 : 0
+resource "random_password" "byoc_logs_db" {
+  count            = local.quicklab_cluster_enabled && var.enable_byoc_logs ? 1 : 0
   length           = 8
   override_special = "!#$%&*()-_=+[]{}<>:?" # RDS rejects '/', '@', '"' and space in MasterUserPassword. 
 }
 
-module "cloudprem_security_group" {
-  count   = local.quicklab_cluster_enabled && var.create_byoc_k8s_deployments ? 1 : 0
+module "byoc_logs_security_group" {
+  count   = local.quicklab_cluster_enabled && var.enable_byoc_logs ? 1 : 0
   source  = "terraform-aws-modules/security-group/aws"
   version = "~> 5.3.1"
 
-  name        = "${var.prefix}-${var.uid}-${local.module}-cloudprem-db-sg"
+  name        = "${var.prefix}-${var.uid}-${local.module}-byoc-logs-db-sg"
   description = "Complete PostgreSQL example security group"
   vpc_id      = var.vpc_id
 
@@ -283,23 +283,23 @@ module "cloudprem_security_group" {
   tags = { Name = join("-", [var.prefix, var.uid, "sg-postgres"]) }
 }
 
-resource "aws_s3_bucket" "cloudprem" {
-  count = local.quicklab_cluster_enabled && var.create_byoc_k8s_deployments ? 1 : 0
+resource "aws_s3_bucket" "byoc_logs" {
+  count = local.quicklab_cluster_enabled && var.enable_byoc_logs ? 1 : 0
 
-  bucket        = "${var.prefix}-${var.uid}-${local.module}-cloudprem-${data.aws_region.current.region}"
+  bucket        = "${var.prefix}-${var.uid}-${local.module}-byoc-logs-${data.aws_region.current.region}"
   force_destroy = true
 
   tags = merge(local.cloud_resource_tags,
     {
-      Name    = "${var.prefix}-${var.uid}-cloudprem"
-      service = "cloudprem"
+      Name    = "${var.prefix}-${var.uid}-byoc-logs"
+      service = "byoc-logs"
     }
   )
 }
 
-resource "aws_s3_bucket_public_access_block" "cloudprem" {
-  count  = local.quicklab_cluster_enabled && var.create_byoc_k8s_deployments ? 1 : 0
-  bucket = aws_s3_bucket.cloudprem[0].id
+resource "aws_s3_bucket_public_access_block" "byoc_logs" {
+  count  = local.quicklab_cluster_enabled && var.enable_byoc_logs ? 1 : 0
+  bucket = aws_s3_bucket.byoc_logs[0].id
 
   block_public_acls       = true
   block_public_policy     = true
@@ -307,24 +307,24 @@ resource "aws_s3_bucket_public_access_block" "cloudprem" {
   restrict_public_buckets = true
 }
 
-resource "aws_s3_bucket_lifecycle_configuration" "cloudprem" {
-  count  = local.quicklab_cluster_enabled && var.create_byoc_k8s_deployments ? 1 : 0
-  bucket = aws_s3_bucket.cloudprem[0].id
+resource "aws_s3_bucket_lifecycle_configuration" "byoc_logs" {
+  count  = local.quicklab_cluster_enabled && var.enable_byoc_logs ? 1 : 0
+  bucket = aws_s3_bucket.byoc_logs[0].id
 
   rule {
     id     = "default retention"
     status = "Enabled"
-    expiration { days = var.cloudprem_retention }
+    expiration { days = var.byoc_logs_retention }
     filter {} # applies to all bucket objects
   }
 }
 
-resource "aws_iam_policy" "cloudprem" {
-  count = local.quicklab_cluster_enabled && var.create_byoc_k8s_deployments ? 1 : 0
+resource "aws_iam_policy" "byoc_logs" {
+  count = local.quicklab_cluster_enabled && var.enable_byoc_logs ? 1 : 0
 
-  name        = "${var.prefix}-${var.uid}-${local.module}-cloudprem-policy"
+  name        = "${var.prefix}-${var.uid}-${local.module}-byoc-logs-policy"
   path        = "/"
-  description = "CloudPrem IAM Policy for S3 access. Ref: https://docs.datadoghq.com/cloudprem/configure/aws_config/#iam-permissions-for-s3"
+  description = "BYOC Logs IAM Policy for S3 access. Ref: https://docs.datadoghq.com/cloudprem/configure/aws_config/#iam-permissions-for-s3"
 
   policy = jsonencode({
     Version = "2012-10-17"
@@ -335,7 +335,7 @@ resource "aws_iam_policy" "cloudprem" {
           "s3:ListBucket"
         ]
         Resource = [
-          aws_s3_bucket.cloudprem[0].arn
+          aws_s3_bucket.byoc_logs[0].arn
         ]
       },
       {
@@ -348,7 +348,7 @@ resource "aws_iam_policy" "cloudprem" {
           "s3:AbortMultipartUpload"
         ]
         Resource = [
-          "${aws_s3_bucket.cloudprem[0].arn}/*"
+          "${aws_s3_bucket.byoc_logs[0].arn}/*"
         ]
       }
     ]
@@ -357,10 +357,10 @@ resource "aws_iam_policy" "cloudprem" {
   tags = merge(local.cloud_resource_tags, {})
 }
 
-resource "aws_iam_role" "cloudprem_pod_identity" {
-  count = local.quicklab_cluster_enabled && var.create_byoc_k8s_deployments ? 1 : 0
+resource "aws_iam_role" "byoc_logs_pod_identity" {
+  count = local.quicklab_cluster_enabled && var.enable_byoc_logs ? 1 : 0
 
-  name = "${var.prefix}-${var.uid}-${local.module}-cloudprem-pod-identity-role"
+  name = "${var.prefix}-${var.uid}-${local.module}-byoc-logs-pod-identity-role"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -381,29 +381,29 @@ resource "aws_iam_role" "cloudprem_pod_identity" {
   tags = merge(local.cloud_resource_tags, {})
 }
 
-resource "aws_iam_role_policy_attachment" "cloudprem" {
-  count = local.quicklab_cluster_enabled && var.create_byoc_k8s_deployments ? 1 : 0
+resource "aws_iam_role_policy_attachment" "byoc_logs" {
+  count = local.quicklab_cluster_enabled && var.enable_byoc_logs ? 1 : 0
 
-  policy_arn = aws_iam_policy.cloudprem[0].arn
-  role       = aws_iam_role.cloudprem_pod_identity[0].name
+  policy_arn = aws_iam_policy.byoc_logs[0].arn
+  role       = aws_iam_role.byoc_logs_pod_identity[0].name
 }
 
-resource "aws_eks_pod_identity_association" "cloudprem" {
-  count = local.quicklab_cluster_enabled && var.create_byoc_k8s_deployments ? 1 : 0
+resource "aws_eks_pod_identity_association" "byoc_logs" {
+  count = local.quicklab_cluster_enabled && var.enable_byoc_logs ? 1 : 0
 
   cluster_name    = var.cluster_name
-  namespace       = local.cloudprem.namespace
-  service_account = "${var.prefix}-${var.uid}-${local.module}-cloudprem"
-  role_arn        = aws_iam_role.cloudprem_pod_identity[0].arn
+  namespace       = local.byoc_logs.namespace
+  service_account = "${var.prefix}-${var.uid}-${local.module}-byoc-logs"
+  role_arn        = aws_iam_role.byoc_logs_pod_identity[0].arn
 
   tags = merge(local.cloud_resource_tags, {})
 }
 
-resource "terraform_data" "cloudprem_alb_exists" {
-  count      = local.quicklab_cluster_enabled && var.create_byoc_k8s_deployments ? 1 : 0
-  depends_on = [helm_release.cloudprem]
+resource "terraform_data" "byoc_logs_alb_exists" {
+  count      = local.quicklab_cluster_enabled && var.enable_byoc_logs ? 1 : 0
+  depends_on = [helm_release.byoc_logs]
 
-  # aws-load-balancer-controller provisions the ALB asynchronously after helm_release.cloudprem
+  # aws-load-balancer-controller provisions the ALB asynchronously after helm_release.byoc_logs
   # completes, and data.aws_lb has no built-in retry on "not found" (see
   # https://github.com/hashicorp/terraform-provider-aws/issues/40520). A local-exec provisioner
   # gated by depends_on is the HashiCorp-recommended workaround for this gap, per
@@ -425,12 +425,12 @@ resource "terraform_data" "cloudprem_alb_exists" {
         --tag-filters "Key=elbv2.k8s.aws/cluster,Values=$CLUSTER_NAME" "Key=ingress.k8s.aws/stack,Values=$STACK_TAG" "Key=ingress.k8s.aws/resource,Values=LoadBalancer" \
         --query 'ResourceTagMappingList[0].ResourceARN' --output text 2>/dev/null || echo "None")
       if [ "$ARN" != "None" ] && [ -n "$ARN" ]; then
-        echo "CloudPrem ALB found: $ARN"
+        echo "BYOC Logs ALB found: $ARN"
         break
       fi
       ATTEMPTS=$((ATTEMPTS + 1))
       if [ "$ATTEMPTS" -ge "$MAX_ATTEMPTS" ]; then
-        echo "Timed out waiting for CloudPrem ALB to become discoverable via tags" >&2
+        echo "Timed out waiting for BYOC Logs ALB to become discoverable via tags" >&2
         exit 1
       fi
       sleep 10
@@ -439,26 +439,26 @@ resource "terraform_data" "cloudprem_alb_exists" {
     environment = {
       REGION       = data.aws_region.current.region
       CLUSTER_NAME = var.cluster_name
-      STACK_TAG    = "${local.cloudprem.namespace}/cloudprem-internal"
+      STACK_TAG    = "${local.byoc_logs.namespace}/cloudprem-internal"
     }
   }
 }
 
-data "aws_lb" "cloudprem_ingress" {
-  count = local.quicklab_cluster_enabled && var.create_byoc_k8s_deployments ? 1 : 0
+data "aws_lb" "byoc_logs_ingress" {
+  count = local.quicklab_cluster_enabled && var.enable_byoc_logs ? 1 : 0
 
   tags = {
     "elbv2.k8s.aws/cluster"    = var.cluster_name
-    "ingress.k8s.aws/stack"    = "${local.cloudprem.namespace}/cloudprem-internal"
+    "ingress.k8s.aws/stack"    = "${local.byoc_logs.namespace}/cloudprem-internal"
     "ingress.k8s.aws/resource" = "LoadBalancer"
   }
 
-  depends_on = [terraform_data.cloudprem_alb_exists]
+  depends_on = [terraform_data.byoc_logs_alb_exists]
 }
 
-resource "aws_secretsmanager_secret" "cloudprem_ingress_endpoint" {
-  count = local.quicklab_cluster_enabled && var.create_byoc_k8s_deployments ? 1 : 0
-  name  = "${var.prefix}-${var.uid}-cloudprem-ingress-endpoint"
+resource "aws_secretsmanager_secret" "byoc_logs_ingress_endpoint" {
+  count = local.quicklab_cluster_enabled && var.enable_byoc_logs ? 1 : 0
+  name  = "${var.prefix}-${var.uid}-byoc-logs-ingress-endpoint"
 
   # Matches module.datadog_secrets. The 30-day default reserves the name after a destroy, so a
   # rebuild at the same uid fails with "already scheduled for deletion".
@@ -467,10 +467,10 @@ resource "aws_secretsmanager_secret" "cloudprem_ingress_endpoint" {
   tags = var.cloud_resource_tags
 }
 
-resource "aws_secretsmanager_secret_version" "cloudprem_ingress_endpoint" {
-  count         = local.quicklab_cluster_enabled && var.create_byoc_k8s_deployments ? 1 : 0
-  secret_id     = aws_secretsmanager_secret.cloudprem_ingress_endpoint[0].id
-  secret_string = data.aws_lb.cloudprem_ingress[0].dns_name
+resource "aws_secretsmanager_secret_version" "byoc_logs_ingress_endpoint" {
+  count         = local.quicklab_cluster_enabled && var.enable_byoc_logs ? 1 : 0
+  secret_id     = aws_secretsmanager_secret.byoc_logs_ingress_endpoint[0].id
+  secret_string = data.aws_lb.byoc_logs_ingress[0].dns_name
 }
 
 /*
@@ -499,14 +499,14 @@ aws rds create-db-instance
 
 #! UNUSED
 
-resource "local_file" "cloudprem_values" {
+resource "local_file" "byoc_logs_values" {
 
   content = templatefile("",
-    # SERVICE_ACCOUNT_EKS_ROLE_NAME = "${var.prefix}-${var.uid}-${local.module}-cloudprem" # disable to use Pod Identity
+    # SERVICE_ACCOUNT_EKS_ROLE_NAME = "${var.prefix}-${var.uid}-${local.module}-byoc-logs" # disable to use Pod Identity
   )
 }
 
-## cloudprem-values.tftpl
+## byoc-logs-values.tftpl
 
 serviceAccount:
   eksRoleName: ${SERVICE_ACCOUNT_EKS_ROLE_NAME} # removing to use Pod Identity instead of IRSA

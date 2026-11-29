@@ -33,18 +33,18 @@ output "collection_bucket_name" {
   value       = module.datadog_forwarder.forwarder_bucket_name
 }
 
-output "cloudprem_db_password" {
-  description = "Password of the CloudPrem database."
-  value       = try(random_password.cloudprem_db[0].result, null)
+output "byoc_logs_db_password" {
+  description = "Password of the BYOC Logs database."
+  value       = try(random_password.byoc_logs_db[0].result, null)
   sensitive   = true
 }
 
-output "cloudprem_ingress_endpoint" {
-  description = "DNS name of the CloudPrem Ingress ALB."
-  value       = try(data.aws_lb.cloudprem_ingress[0].dns_name, null)
+output "byoc_logs_ingress_endpoint" {
+  description = "DNS name of the BYOC Logs Ingress ALB."
+  value       = try(data.aws_lb.byoc_logs_ingress[0].dns_name, null)
 }
 
-output "cloudprem_indexer_endpoint" {
-  description = "Internal Kubernetes service endpoint of the CloudPrem indexer."
-  value       = local.quicklab_cluster_enabled && var.create_byoc_k8s_deployments ? "http://${local.cloudprem.helm_release}-indexer.${local.cloudprem.namespace}.svc.cluster.local:7280" : null
+output "byoc_logs_indexer_endpoint" {
+  description = "Internal Kubernetes service endpoint of the BYOC Logs indexer."
+  value       = local.quicklab_cluster_enabled && var.enable_byoc_logs ? "http://${local.byoc_logs.helm_release}-indexer.${local.byoc_logs.namespace}.svc.cluster.local:7280" : null
 }

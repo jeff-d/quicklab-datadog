@@ -63,13 +63,13 @@ run "basic_build_creates_no_component_resources" {
   }
 
   assert {
-    condition     = length(helm_release.cloudprem) == 0
-    error_message = "CloudPrem requires both cluster_enabled and create_byoc_k8s_deployments."
+    condition     = length(helm_release.byoc_logs) == 0
+    error_message = "BYOC Logs requires both cluster_enabled and enable_byoc_logs."
   }
 
   assert {
-    condition     = length(aws_s3_bucket.cloudprem) == 0
-    error_message = "The CloudPrem bucket requires both cluster_enabled and create_byoc_k8s_deployments."
+    condition     = length(aws_s3_bucket.byoc_logs) == 0
+    error_message = "The BYOC Logs bucket requires both cluster_enabled and enable_byoc_logs."
   }
 
   assert {

@@ -35,7 +35,7 @@ mock_data "aws_partition" {
   }
 }
 
-# CloudPrem's security group module splits and validates this CIDR, so a generated
+# BYOC Logs's security group module splits and validates this CIDR, so a generated
 # random string fails the plan rather than merely producing an odd value.
 mock_data "aws_vpc" {
   defaults = {
