@@ -13,6 +13,6 @@
 mock_data "http" {
   defaults = {
     status_code   = 200
-    response_body = "{\"latest\":{\"layer_version\":\"93\",\"forwarder_version\":\"5.2.0\"},\"mappings\":{\"93\":\"5.2.0\"},\"entries\":{\"datadog-operator\":[{\"version\":\"2.32.0-dev.1\"},{\"version\":\"2.31.0\"}]}}"
+    response_body = "{\"latest\":{\"layer_version\":\"93\",\"forwarder_version\":\"5.2.0\"},\"mappings\":{\"93\":\"5.2.0\"},\"entries\":{\"datadog-operator\":[{\"version\":\"2.32.0-dev.1\"},{\"version\":\"2.31.0\"}],\"cloudprem\":[{\"version\":\"0.8.0-rc.1\"},{\"version\":\"0.7.0\"},{\"version\":\"0.6.0\"}]}}"
   }
 }

@@ -86,6 +86,11 @@ run "byoc_with_cluster_adds_byoc_logs" {
     error_message = "BYOC Logs's service account needs a Pod Identity association to reach S3."
   }
 
+  assert {
+    condition     = helm_release.byoc_logs[0].version == "0.7.0"
+    error_message = "The BYOC Logs chart should be the newest stable entry in the Helm index, skipping prereleases, got: ${helm_release.byoc_logs[0].version}"
+  }
+
   # 32 characters is the AWS limit for an ALB name, and this one is assembled from
   # caller-supplied prefix and uid, so the margin is not visible at the call site.
   assert {

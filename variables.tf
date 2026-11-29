@@ -107,11 +107,6 @@ variable "byoc_logs_retention" {
     error_message = "Must be a positive number of days: an S3 lifecycle expiration of 0 deletes objects immediately."
   }
 }
-variable "byoc_logs_chart_version" {
-  type        = string
-  default     = null
-  description = "BYOC Logs Helm chart version. Null uses the newest chart from `helm.datadoghq.com`."
-}
 variable "enable_cloud_security" {
   type        = bool
   description = "Whether to enable Datadog Cloud Security products."

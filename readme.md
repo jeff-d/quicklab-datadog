@@ -116,9 +116,11 @@ _Inline._
 
 With `observability_collector = "ddagent"` (`local.cluster_agent`), this installs the Datadog Operator and a `DatadogAgent` rendered from `templates/DatadogAgent-deployment.tftpl`.
 
-### The Operator chart floats on the newest stable release
+### The Operator and BYOC Logs charts float on the newest stable release
 
 `local.datadog_operator_helm_chart_version` is the newest entry in `https://helm.datadoghq.com/index.yaml` (`data.http.datadog_helm_index`, shared with BYOC Logs) that isn't a prerelease, with no fallback. The floor is Operator 1.26, the first that manages the Datadog CSI driver, which single-step instrumentation's `csi` injection mode needs. Floating means a change to the `DatadogAgent` schema shows up at apply: Operator 1.31 removed `features.serviceDiscovery.networkStats`, and the API server rejected the old manifest under strict decoding.
+
+`local.byoc_logs_chart_version` resolves the BYOC Logs chart the same way, from the `cloudprem` entries of the same index, with no fallback and no override variable (an earlier `byoc_logs_chart_version` input, with a stale fallback of 0.5.1, is gone). An index without a stable `cloudprem` entry fails the plan with Terraform's own index error, as it does for the Operator. The cost is the same as the Operator's: a chart that changes its values schema breaks the next apply with no code change here, and only a build that applies BYOC Logs would notice. The 2026-11-29 labs installed 0.7.0.
 
 ### Single-step instrumentation mounts its tracers through the CSI driver
 
@@ -228,7 +230,7 @@ Three data sources are filters rather than decorations. `local.include_metric_na
 
 The same applies to `tests/mocks/aws/`, for a different reason: `aws_iam_policy` rejects a policy document that is not JSON, and BYOC Logs' security group module rejects a `cidr_block` that is not a CIDR, so generated random strings fail at plan. Account, region, and partition are pinned as well, so the name-length assertions are deterministic.
 
-`tests/mocks/http/` exists because the forwarder module calls `jsondecode()` on its version manifest with no `try()` around it. One mock covers every `http` data source, because `mock_data` keys on the type, not the address, so `data.http.datadog_helm_index` gets the same body. `yamldecode` parses JSON, so the body's `entries` supplies the Operator chart version (with a prerelease listed first, to test that it's skipped); the lookup for `entries["cloudprem"]` misses, and the BYOC Logs `try()` falls back to its pinned version. Tests that care about chart resolution override the data source with a YAML fixture of their own.
+`tests/mocks/http/` exists because the forwarder module calls `jsondecode()` on its version manifest with no `try()` around it. One mock covers every `http` data source, because `mock_data` keys on the type, not the address, so `data.http.datadog_helm_index` gets the same body. `yamldecode` parses JSON, so the body's `entries` supplies the Operator chart version (with a prerelease listed first, to test that it's skipped); the same body lists `cloudprem` (again a prerelease first), so BYOC Logs resolves its chart without a fallback. tests that care about other chart resolution override the data source with a YAML fixture of their own.
 
 ### The random and local providers are used for real
 
