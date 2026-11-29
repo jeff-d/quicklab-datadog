@@ -76,3 +76,11 @@ mock_data "datadog_ip_ranges" {
     agents_ipv4 = ["3.233.144.0/20"]
   }
 }
+
+mock_data "datadog_organization_settings" {
+  defaults = {
+    id        = "11111111-2222-3333-4444-555555555555"
+    name      = "example"
+    public_id = "11111111-2222-3333-4444-555555555555"
+  }
+}

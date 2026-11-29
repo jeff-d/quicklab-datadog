@@ -6,29 +6,22 @@
 
 data "datadog_ip_ranges" "org" {}
 
-resource "datadog_organization_settings" "this" {
-  # no settings configured
-  # this resource is used only to read settings and populate terraform outputs
-
-  lifecycle {
-    ignore_changes = [name]
-  }
-}
+data "datadog_organization_settings" "this" {}
 
 output "agent_endpoints" {
   value = data.datadog_ip_ranges.org.agents_ipv4
 }
 
 output "org_name" {
-  value = datadog_organization_settings.this.name
+  value = data.datadog_organization_settings.this.name
 }
 
 output "org_id" {
-  value = datadog_organization_settings.this.id
+  value = data.datadog_organization_settings.this.id
 }
 
 output "org_public_id" {
-  value = datadog_organization_settings.this.public_id
+  value = data.datadog_organization_settings.this.public_id
 }
 
 output "collection_bucket_name" {
