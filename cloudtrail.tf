@@ -54,7 +54,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "trail" {
     id     = "default retention"
     status = "Enabled"
     expiration { days = 7 }
-    filter {} # applies to all bucket objects
+    filter {} # empty object '{}' applies to all bucket objects
   }
 }
 
@@ -109,7 +109,7 @@ data "aws_iam_policy_document" "datadog_cloudtrail_policy" {
 
     actions = [
       "s3:GetObject",
-      # "s3:GetObjectVersion",
+      "s3:GetObjectVersion", # required when bucket versioning is enabled
       "s3:ListBucketVersions",
       "s3:ListBucket",
     ]
