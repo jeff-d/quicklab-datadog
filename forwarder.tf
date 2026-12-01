@@ -8,9 +8,7 @@ module "datadog_forwarder" {
   create_dd_api_key_secret = false
   dd_api_key_secret_arn    = module.datadog_secrets["api-key-log-forwarder"].secret_arn
   dd_site                  = var.datadog_site
-  # The BYOC Logs internal ALB only has an HTTP:80 listener
-  # (alb.ingress.kubernetes.io/listen-ports), so the port and no-ssl flags are required:
-  # given dd_url alone the Forwarder defaults to HTTPS on 443 and every post fails.
+  # the ALB listens on HTTP:80 only; see readme.md "Terraform Implementation Details / forwarder.tf"
   dd_url    = var.enable_byoc_logs ? try(data.aws_lb.byoc_logs_ingress[0].dns_name, null) : null
   dd_port   = var.enable_byoc_logs ? "80" : null
   dd_no_ssl = var.enable_byoc_logs ? "true" : null
