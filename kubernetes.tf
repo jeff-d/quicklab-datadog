@@ -27,12 +27,11 @@ locals {
 
     introspection       = { enabled = true }
     remoteConfiguration = { enabled = true }
-    datadogSLO          = { enabled = false } # default: false
+    datadogSLO          = { enabled = false }
 
     datadogCRDs = {
       crds = {
-        # datadogCRDs.crds.datadogSLOs -- Set to true to deploy the DatadogSLO CRD
-        datadogSLOs : false # default: false
+        datadogSLOs : false
       }
     }
 
@@ -92,7 +91,7 @@ resource "helm_release" "datadog_operator" {
   depends_on = [var.kubeconfig_ready]
 
   name       = local.datadog_operator_helm_release_name
-  repository = "https://helm.datadoghq.com/" # https://artifacthub.io/packages/helm/datadog/"
+  repository = "https://helm.datadoghq.com/" # https://artifacthub.io/packages/helm/datadog/
   chart      = "datadog-operator"
   version    = local.datadog_operator_helm_chart_version
 
@@ -111,7 +110,7 @@ resource "helm_release" "datadog_operator" {
 # reaches the cluster; hashing keeps plaintext out of plan output.
 resource "terraform_data" "datadog_agent_secrets" {
   count      = local.cluster_agent ? 1 : 0
-  depends_on = [helm_release.datadog_operator] # creates the namespace (create_namespace = true)
+  depends_on = [helm_release.datadog_operator]
 
   triggers_replace = [
     var.cluster_name,
@@ -162,10 +161,7 @@ resource "local_file" "datadog_agent_manifest" {
       DATADOG_AGENT_DEPLOYMENT       = local.datadog_agent_deployment
       APM_INSTRUMENTATION_NAMESPACES = var.apm_instrumentation_namespaces
       DATADOG_TAGS                   = [for k, v in local.datadog_tags : "${k}:${v}" if v != null]
-      # Scheme is required: without http:// the Agent defaults to HTTPS/TLS, BYOC Logs
-      # indexers speak plain HTTP on 7280, and the Agent falls back to TLS-TCP which
-      # never ingest. Docs: https://docs.datadoghq.com/cloudprem/ingest/agent/
-      BYOC_LOGS_INDEXER_URL = var.enable_byoc_logs ? "http://cloudprem-indexer.${local.byoc_logs.namespace}.svc.cluster.local:7280" : ""
+      BYOC_LOGS_INDEXER_URL          = var.enable_byoc_logs ? "http://cloudprem-indexer.${local.byoc_logs.namespace}.svc.cluster.local:7280" : ""
     }
   )
   filename        = "${path.module}/templates/DatadogAgent-deployment.yaml"
@@ -174,13 +170,7 @@ resource "local_file" "datadog_agent_manifest" {
 
 resource "terraform_data" "datadog_agent_manifest" {
   count = local.cluster_agent ? 1 : 0
-  # Deliberately not ordered after helm_release.byoc_logs: the CR references BYOC Logs only as
-  # a DNS string, never as a Kubernetes object, so the edge buys no correctness and instead
-  # couples failures. helm_release.byoc_logs sets atomic = true, so a failed BYOC Logs install
-  # errors the apply and the CR would never be applied at all, taking out metrics, APM, live
-  # processes, and orchestrator explorer along with logs. The Agent self-heals instead: the
-  # logs agent retries a missing destination indefinitely with backpressure, and file-tailer
-  # offsets are not committed until a send succeeds.
+  # deliberately not ordered after helm_release.byoc_logs; see readme.md "Terraform Implementation Details / kubernetes.tf"
   depends_on = [
     helm_release.datadog_operator,
     local_file.datadog_agent_manifest,
