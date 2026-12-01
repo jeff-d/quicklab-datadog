@@ -16,16 +16,7 @@ data "datadog_integration_aws_available_logs_services" "all" {}
 
 data "datadog_integration_aws_iam_permissions" "all" {}
 
-# Minting the external ID here, rather than reading it back off
-# datadog_integration_aws_account, is what lets the cross-account role be created
-# *before* the Datadog integration. Datadog validates the integration by assuming
-# that role at creation time, so a role that doesn't exist yet gets the account
-# recorded as "disabled or misconfigured", which later fails the Cloud Cost
-# Management config's role-assumption and S3 access checks.
-# An unused external ID expires after 48h, so if an apply creates this but fails
-# before datadog_integration_aws_account is created and isn't retried for two
-# days, mint a fresh one:
-#   terraform apply -replace='module.datadog[0].datadog_integration_aws_external_id.this'
+# minted first so the role exists before the integration; see readme.md "Terraform Implementation Details / aws-integration.tf"
 resource "datadog_integration_aws_external_id" "this" {}
 
 data "aws_iam_policy_document" "datadog_aws_integration_assume_role" {
@@ -44,9 +35,8 @@ data "aws_iam_policy_document" "datadog_aws_integration_assume_role" {
 }
 
 locals {
-  # the iam_permissions list returned by datadog_integration_aws_iam_permissions 
-  # is a superset of the iam_permissions lists in datadog_integration_aws_iam_permissions_standard 
-  # and datadog_integration_aws_iam_permissions_resource_collection
+  # datadog_integration_aws_iam_permissions includes the iam_permissions 
+  # listed in datadog_integration_aws_iam_permissions_standard and datadog_integration_aws_iam_permissions_resource_collection
   iam_permissions = data.datadog_integration_aws_iam_permissions.all.iam_permissions
 
   max_policy_size   = 6144
@@ -138,7 +128,6 @@ data "aws_iam_policy_document" "datadog_secrets" {
 
 locals {
 
-  account_tags = [for k, v in var.datadog_tags : "${k}:${v}" if v != null]
   # ReadOnlyAccess contains additional permissions required for Extended Resource Collection on additional Datadog Products
   # https://docs.datadoghq.com/integrations/amazon-web-services/#resource-types-and-permissions
   aws_managed_policies = ["SecurityAudit"] #? "ReadOnlyAccess" #? "ViewOnlyAccess" #? "SecretsManagerReadWrite"
@@ -186,18 +175,14 @@ locals {
 }
 
 resource "datadog_integration_aws_account" "datadog_integration" {
-  # Datadog assumes the cross-account role to validate this integration as soon as
-  # it is created, so gate creation on the role's policy attachments being visible
-  # in IAM's eventually-consistent read path.
+  # Datadog assumes the role as soon as this exists; wait for IAM (readme.md "Terraform Implementation Details / main.tf")
   depends_on = [terraform_data.datadog_aws_integration_ready]
 
-  account_tags   = local.account_tags # list(string) Tags to apply to all metrics in the account.
+  account_tags   = [for k, v in var.datadog_tags : "${k}:${v}" if v != null] # tags added to every metric collected from this account
   aws_account_id = data.aws_caller_identity.current.account_id
   aws_partition  = data.aws_partition.current.partition
 
-  aws_regions {
-    include_only = [data.aws_region.current.region] # alternative to the empty-block behavior 'include_all  = true'
-  }
+  aws_regions { include_only = [data.aws_region.current.region] } # alternative to the empty-object '{}' behavior 'include_all  = true'
 
   auth_config {
     aws_auth_config_role {
@@ -262,7 +247,7 @@ resource "datadog_integration_aws_account" "datadog_integration" {
 
   traces_config {
     xray_services {
-      # include_all = true (overrides xray_services empty block behavior for include_only)
+      # include_all = true (overrides xray_services empty block '{}' behavior to include_only)
       # include_only = [] # default: []
     }
   }
