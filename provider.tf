@@ -6,14 +6,9 @@
 
 terraform {
 
-  # required_version = "<= 1.5.7" #* latest version licensed under MPL 2.0
-  # Minimums only: a reusable module states the oldest versions it works with and leaves upper
-  # bounds to the calling root module, so it never blocks a version the caller has chosen.
+  # latest version licensed under MPL 2.0 is 1.5.7
   required_version = ">= 1.12"
 
-  # Declared, not configured: a child module states which providers it needs and inherits the
-  # configuration from the root. Every provider this module uses must be listed here, or
-  # Terraform infers it and the consumer gets an unconstrained version.
   required_providers {
     aws = {
       source  = "hashicorp/aws"
