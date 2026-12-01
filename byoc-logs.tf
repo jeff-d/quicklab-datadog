@@ -66,14 +66,12 @@ resource "local_file" "byoc_logs_values" {
 
 resource "helm_release" "byoc_logs" {
   count = local.quicklab_cluster_enabled && var.enable_byoc_logs ? 1 : 0
-  # terraform_data.byoc_logs_deregister is a create-time no-op; the edge exists so that on
-  # destroy Terraform uninstalls this release (the dependent) before running that resource's
-  # deregistration provisioner. See the comment on that resource.
+  # byoc_logs_deregister is a create-time no-op; the edge orders the destroy (readme.md "Terraform Implementation Details / byoc-logs.tf")
   depends_on = [var.kubeconfig_ready, terraform_data.byoc_logs_secrets, module.byoc_logs_db,
   local_file.byoc_logs_values, terraform_data.byoc_logs_deregister]
 
   name       = local.byoc_logs.helm_release
-  repository = "https://helm.datadoghq.com/" # https://artifacthub.io/packages/helm/datadog/"
+  repository = "https://helm.datadoghq.com/" # https://artifacthub.io/packages/helm/datadog/
   chart      = "cloudprem"
   version    = local.byoc_logs_chart_version
 
@@ -90,13 +88,7 @@ resource "helm_release" "byoc_logs" {
 
 resource "terraform_data" "byoc_logs_secrets" {
   count = local.quicklab_cluster_enabled && var.enable_byoc_logs ? 1 : 0
-  # Cluster-component resources are out of scope here, so all three edges arrive as opaque
-  # variables. They are anchored on this resource rather than on helm_release.byoc_logs: the
-  # release depends on this resource, so on destroy the release is uninstalled first, then this
-  # resource, and only then the controller and the NodePool. Helm's uninstall waits for the
-  # Ingress to disappear, which needs the controller to clear its finalizer, so the controller
-  # has to outlive the release.
-  # See readme.md "Terraform Implementation Details / variables.tf".
+  # anchors the caller's cluster-resource edges; see readme.md "Terraform Implementation Details / variables.tf"
   depends_on       = [var.kubeconfig_ready, var.lbc_ready, var.karpenter_ready]
   triggers_replace = [var.cluster_name, local.byoc_logs.namespace]
 
@@ -120,15 +112,7 @@ resource "terraform_data" "byoc_logs_secrets" {
     }
   }
 
-  # Removes the credentials the create step put in the cluster, then waits for the release's pods
-  # to exit. It does not wait for the namespace: by the time it runs, Helm's uninstall has already
-  # waited for the Ingress (and so its ALB) to be gone, so there is nothing left for the
-  # controller to clean up. A finalizer that never clears fails that uninstall at its timeout
-  # instead. The pod wait is needed because Helm does not wait for pods: the indexer's
-  # termination grace period is 300 s and, with the metastore database being destroyed, it uses
-  # all of it. Without the wait the NodePool delete starts while that pod still holds its node and
-  # times out. The namespace itself stays, empty, when only BYOC Logs is switched off; it goes
-  # with the cluster.
+  # removes the secrets, then waits for the pods to exit; see readme.md "Terraform Implementation Details / byoc-logs.tf"
   provisioner "local-exec" {
     when    = destroy
     command = <<-EOT
@@ -145,32 +129,12 @@ resource "terraform_data" "byoc_logs_secrets" {
 
 }
 
-# BYOC Logs registers itself with Datadog's control plane when the searcher pods dial out
-# over the reverse WebSocket (CP_ENABLE_REVERSE_CONNECTION). Neither `helm uninstall` nor
-# `kubectl delete namespace` removes that registration -- the chart has only create-time jobs
-# (job-create-indices, job-create-sources) and no pre-delete hook -- so destroyed labs
-# accumulate "Inactive" rows on the BYOC Logs Clusters page indefinitely. This resource
-# exists only to carry a destroy-time provisioner that deletes the registration.
-#
-# The two depends_on edges look backwards because Terraform destroys dependents first:
-#   - helm_release.byoc_logs depends on this resource, so the release is uninstalled first
-#   - this resource depends on module.datadog_secrets, so it runs before those are deleted
-#     (recovery_window_in_days = 0) and, transitively, before datadog_api_key.this is
-#     revoked -- the secrets module consumes those keys via secret_string_wo
-# Net destroy order: helm uninstall -> deregister -> secrets -> Datadog keys.
-#
-# The endpoint is /api/unstable/, so it carries no compatibility guarantee: every failure
-# path warns and exits 0 rather than blocking a destroy. Requires jq, already a de facto
-# dependency of this repo.
+# deregisters the cluster from Datadog at destroy; see readme.md "Terraform Implementation Details / byoc-logs.tf"
 resource "terraform_data" "byoc_logs_deregister" {
   count      = local.quicklab_cluster_enabled && var.enable_byoc_logs ? 1 : 0
   depends_on = [module.datadog_secrets]
 
-  # Destroy-time provisioners may only reference self, so every value the script needs is
-  # carried here -- deliberately excluding the keys themselves, both to keep credentials out
-  # of state and because a key rotation would otherwise replace this resource and deregister
-  # a live cluster. The script reads them from Secrets Manager at destroy time instead.
-  # These names reproduce module.datadog_secrets's own name expression.
+  # destroy-time values, without the keys; see readme.md "Terraform Implementation Details / byoc-logs.tf"
   triggers_replace = {
     site           = var.datadog_site
     cluster_id     = local.byoc_logs.cluster_id
@@ -191,11 +155,7 @@ resource "terraform_data" "byoc_logs_deregister" {
       exit 0
     fi
     BASE="https://api.$DD_SITE/api/unstable/logs/cloudprem/clusters"
-    # Match on prefix, not equality: the control plane appends a suffix (e.g. -7ef62641) when
-    # a cluster_id collides, so a destroy also sweeps up rows leaked by earlier applies of
-    # this same lab. The prefix is this lab's own cluster_id, which is what makes the delete
-    # safe -- connection_status is reported but never used to skip, since right after the
-    # uninstall the control plane may not have timed out the connection yet.
+    # prefix match, not equality; see readme.md "Terraform Implementation Details / byoc-logs.tf"
     MATCHES=$(curl -sS -m 30 -H "DD-API-KEY: $API_KEY" -H "DD-APPLICATION-KEY: $APP_KEY" "$BASE" \
       | jq -r --arg p "$CLUSTER_ID" '.clusters[]? | select(.name | startswith($p)) | "\(.id) \(.connection_status)"')
     if [ -z "$MATCHES" ]; then
@@ -241,11 +201,11 @@ module "byoc_logs_db" {
   db_name                     = "byoc_logs"
   username                    = "byoc_logs"
   password                    = random_password.byoc_logs_db[0].result
-  manage_master_user_password = false # disable automatic password rotation via Secrets Manager
+  manage_master_user_password = false # Terraform sets the password, which the metastore URI embeds (see readme)
 
   db_subnet_group_name   = data.aws_vpc.quicklab[0].id
   create_db_subnet_group = true
-  subnet_ids             = data.aws_subnets.private[0].ids # []
+  subnet_ids             = data.aws_subnets.private[0].ids
   vpc_security_group_ids = [module.byoc_logs_security_group[0].security_group_id]
 
   backup_retention_period = 0
@@ -317,7 +277,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "byoc_logs" {
     id     = "default retention"
     status = "Enabled"
     expiration { days = var.byoc_logs_retention }
-    filter {} # applies to all bucket objects
+    filter {} # empty object '{}' applies to all bucket objects
   }
 }
 
@@ -405,15 +365,7 @@ resource "terraform_data" "byoc_logs_alb_exists" {
   count      = local.quicklab_cluster_enabled && var.enable_byoc_logs ? 1 : 0
   depends_on = [helm_release.byoc_logs]
 
-  # aws-load-balancer-controller provisions the ALB asynchronously after helm_release.byoc_logs
-  # completes, and data.aws_lb has no built-in retry on "not found" (see
-  # https://github.com/hashicorp/terraform-provider-aws/issues/40520). A local-exec provisioner
-  # gated by depends_on is the HashiCorp-recommended workaround for this gap, per
-  # https://github.com/hashicorp/terraform-provider-aws/issues/26026. Poll only for the ALB's
-  # existence/discoverability by tag: dns_name is assigned at creation time, before the ALB
-  # reaches "active" state, and nothing downstream needs more than the DNS name.
-  # local-exec defaults to /bin/sh, which is dash on Debian-family runners (including GitHub's
-  # ubuntu-latest) and has no `-o pipefail`. Pin bash so the script's error handling holds there.
+  # polls for the ALB the controller creates after the release; see readme.md "Terraform Implementation Details / byoc-logs.tf"
   provisioner "local-exec" {
     interpreter = ["/bin/bash", "-c"]
     command     = <<-EOT
@@ -462,8 +414,6 @@ resource "aws_secretsmanager_secret" "byoc_logs_ingress_endpoint" {
   count = local.quicklab_cluster_enabled && var.enable_byoc_logs ? 1 : 0
   name  = "${var.prefix}-${var.uid}-byoc-logs-ingress-endpoint"
 
-  # Matches module.datadog_secrets. The 30-day default reserves the name after a destroy, so a
-  # rebuild at the same uid fails with "already scheduled for deletion".
   recovery_window_in_days = 0
 
   tags = var.cloud_resource_tags
@@ -474,43 +424,3 @@ resource "aws_secretsmanager_secret_version" "byoc_logs_ingress_endpoint" {
   secret_id     = aws_secretsmanager_secret.byoc_logs_ingress_endpoint[0].id
   secret_string = data.aws_lb.byoc_logs_ingress[0].dns_name
 }
-
-/*
-
-#! REFERENCE
-
-# Micro RDS instance for testing purposes. Takes around 5 min.
-aws rds create-db-instance 
- --db-instance-identifier cloudprem-postgres 
- --db-instance-class db.t3.micro 
- --engine postgres 
- --engine-version 16.3 
- --master-username cloudprem 
- --master-user-password 'FixMeCloudPrem' 
- --allocated-storage 20 
- --storage-type gp3 
- --db-subnet-group-name <VPC-ID> 
- --vpc-security-group-ids <VPC-SECURITY-GROUP-ID> 
- --db-name cloudprem 
- --backup-retention-period 0 
- --no-multi-az
-
-*/
-
-/*
-
-#! UNUSED
-
-resource "local_file" "byoc_logs_values" {
-
-  content = templatefile("",
-    # SERVICE_ACCOUNT_EKS_ROLE_NAME = "${var.prefix}-${var.uid}-${local.module}-byoc-logs" # disable to use Pod Identity
-  )
-}
-
-## byoc-logs-values.tftpl
-
-serviceAccount:
-  eksRoleName: ${SERVICE_ACCOUNT_EKS_ROLE_NAME} # removing to use Pod Identity instead of IRSA
-
-*/
