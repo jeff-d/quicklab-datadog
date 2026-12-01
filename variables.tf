@@ -89,7 +89,7 @@ variable "datadog_tags" {
 }
 variable "autosubscribe_log_sources" {
   type        = list(string)
-  description = "Log-ready AWS services to subscribe automatically to the Datadog Forwarder Lambda function."
+  description = "Log-ready AWS services to subscribe automatically to the Datadog Forwarder Lambda function. Names outside Datadog's list (`aws_logs_services` of the `datadog_integration_aws_available_logs_services` data source) are dropped silently."
   default     = []
 }
 variable "observability_collector" {
