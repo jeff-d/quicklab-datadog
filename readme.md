@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Terraform Implementation Details
 
-Why the configuration is shaped the way it is, file by file. There is a section per resource-creating file; the ones marked _inline_ still carry their reasoning as comments in the code and have not been moved yet.
+Why the configuration is shaped the way it is, file by file. There is a section for each file that needs one; a file without a section, such as `cloudtrail.tf`, keeps only section headers and short notes in its code.
 
 This module is consumed by [QuickLab](https://github.com/jeff-d/quicklab) as `module.datadog`, pinned to the `v1.0.0` tag (`?ref=v1.0.0`), which moves with every change to this module, so a change reaches a lab only once it is pushed, the tag is moved, and the lab runs `terraform get -update`. How the two are wired together (what QuickLab passes to the reference-carrier variables, and why) is in QuickLab's readme under "Terraform Implementation Details / Datadog". What follows is this module's own internals.
 
@@ -95,10 +95,6 @@ The load balancer controller creates the ALB asynchronously after `helm_release.
 
 BYOC Logs reaches S3 through `aws_eks_pod_identity_association.byoc_logs`, not through IRSA, so the chart's `serviceAccount.eksRoleName` is left unset and the values template doesn't carry it.
 
-## cloudtrail.tf
-
-_Inline._
-
 ## costmanagement.tf
 
 ### The export's query names every column
@@ -152,7 +148,11 @@ Non-200 responses are retried on the same budget, except 401 and 403: a 404 here
 
 ## forwarder.tf
 
-_Inline._
+### The Forwarder posts to BYOC Logs over HTTP on port 80
+
+With `enable_byoc_logs`, the Forwarder sends to BYOC Logs through the internal load balancer, so `dd_url` is the load balancer's DNS name, `dd_port` is `"80"` and `dd_no_ssl` is `"true"`. The chart's internal ingress sets `alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'` for the `alb` ingress class, so the load balancer has no 443 listener, and given `dd_url` alone the Forwarder defaults to HTTPS on 443 and every post fails.
+
+HTTPS is not an easy swap. A listener needs a certificate whose name matches the host the client requests, and the load balancer's own name (`*.elb.amazonaws.com`) can't get an ACM certificate because AWS owns that domain. An ACM-issued certificate needs a domain you control and DNS validation. Without a domain the only route is a self-signed certificate imported into ACM, which clients can't validate: the Forwarder's `dd_skip_ssl_validation` encrypts without verifying, and the Agent's `skip_ssl_validation` is a top-level setting that turns off certificate checking for all of its HTTPS connections. The result would be encrypted traffic with no server authentication, plus certificate renewal, on a load balancer already limited to the VPC's CIDR (see `byoc-logs.tf`). The in-cluster Agent doesn't use the load balancer at all: it sends to the indexer service over HTTP inside the cluster.
 
 ## kubernetes.tf
 
@@ -191,6 +191,10 @@ The Operator creates the Cluster Agent and the node Agents after `kubectl apply`
 ### Single-step instrumentation can be limited to namespaces
 
 `var.apm_instrumentation_namespaces` becomes the `DatadogAgent`'s `features.apm.instrumentation.enabledNamespaces`; empty (the default) instruments the whole cluster. QuickLab passes the demo's namespace, so pods created elsewhere while the Cluster Agent's webhook is still running, such as kube-stack's during a switch to `"otelcol"`, aren't injected with CSI volumes their departing driver can no longer mount.
+
+### The Agent's keys live in a Kubernetes secret
+
+The `DatadogAgent` takes its API and application keys from the Kubernetes secret `datadog-agent-keys` instead of literals in the CR, so the generated `templates/DatadogAgent-deployment.yaml` on disk carries no keys. `terraform_data.datadog_agent_secrets` creates the secret with `kubectl` once the Operator release has created the namespace (`create_namespace = true`) and deletes it at destroy. Its `triggers_replace` hashes the keys rather than omitting them, so a key rotation reaches the cluster, and hashing keeps the plaintext out of plan output. The secret isn't called `datadog-secret` because the Operator generates a secret with that name in the namespace from the CR's own credentials, so reusing the name would collide.
 
 ### The Agent's BYOC Logs URL carries a scheme
 
