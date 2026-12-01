@@ -287,52 +287,6 @@ resource "aws_iam_role_policy_attachment" "datadog_cur_access" {
   policy_arn = aws_iam_policy.datadog_cur_access.arn
 }
 
-# Both the Datadog AWS integration and the Cloud Cost Management config validate
-# access by assuming the cross-account role, so the role's policy attachments must
-# be observable before either is created. They already exist per Terraform's
-# dependency graph by this point, but IAM's read path is eventually consistent and
-# a cross-account role-assumption may not yet observe them. Poll IAM's own read API (the same
-# eventually-consistent store) for the attachment to become visible, rather than
-# guessing at a fixed sleep duration -- data sources/APIs with no built-in retry
-# are a known gap (https://github.com/hashicorp/terraform-provider-aws/issues/40520),
-# and a local-exec provisioner gated by depends_on is the HashiCorp-recommended
-# workaround, per https://github.com/hashicorp/terraform-provider-aws/issues/26026.
-# datadog_integration_aws_account depends on this, so it must not be listed here.
-resource "terraform_data" "datadog_aws_integration_ready" {
-  depends_on = [
-    aws_iam_role_policy_attachment.datadog_cur_access,
-    aws_iam_role_policy_attachment.datadog_aws_integration,
-  ]
-
-  # local-exec defaults to /bin/sh, which is dash on Debian-family runners (including GitHub's
-  # ubuntu-latest) and has no `-o pipefail`. Pin bash so the script's error handling holds there.
-  provisioner "local-exec" {
-    interpreter = ["/bin/bash", "-c"]
-    command     = <<-EOT
-    set -euo pipefail
-    ATTEMPTS=0
-    MAX_ATTEMPTS=30
-    while true; do
-      ATTACHED=$(aws iam list-attached-role-policies --role-name "$ROLE_NAME" --query "length(AttachedPolicies[?PolicyArn=='$POLICY_ARN'])" --output text 2>/dev/null || echo "0")
-      if [ "$ATTACHED" != "0" ]; then
-        echo "IAM policy $POLICY_ARN is attached to role $ROLE_NAME"
-        break
-      fi
-      ATTEMPTS=$((ATTEMPTS + 1))
-      if [ "$ATTEMPTS" -ge "$MAX_ATTEMPTS" ]; then
-        echo "Timed out waiting for $POLICY_ARN to be attached to $ROLE_NAME" >&2
-        exit 1
-      fi
-      sleep 10
-    done
-    EOT
-    environment = {
-      ROLE_NAME  = aws_iam_role.datadog_aws_integration.name
-      POLICY_ARN = aws_iam_policy.datadog_cur_access.arn
-    }
-  }
-}
-
 # Gate the CCM config on Datadog's own pre-flight validator, which is what makes the propagation
 # race an observable condition rather than a sleep. Requires jq, already a de facto dependency of
 # this repo. datadog_integration_aws_account_ccm_config depends on this, so it must not be listed
@@ -346,7 +300,7 @@ resource "terraform_data" "datadog_ccm_config_ready" {
     module.datadog_secrets,
   ]
 
-  # Pinned to bash for `-o pipefail`; see terraform_data.datadog_aws_integration_ready above.
+  # bash, for -o pipefail
   provisioner "local-exec" {
     interpreter = ["/bin/bash", "-c"]
     command     = <<-EOT

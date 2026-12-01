@@ -16,14 +16,11 @@ locals {
   cloud_resource_tags = merge(var.cloud_resource_tags, {})
   datadog_tags        = merge(var.datadog_tags, { "quicklab-id" = var.uid })
 
-  # The caller's flag, not a null check on var.cluster_name: that name is unknown until apply on
-  # a greenfield build, and this local feeds count/for_each. See variable "cluster_enabled".
-  quicklab_cluster_enabled = var.cluster_enabled
+  quicklab_cluster_enabled = var.cluster_enabled # the caller's flag, not derived from cluster_name
 
   datadog_secrets = {
     api_keys = concat(["agent-installation", "workflow-automation", "log-forwarder"], var.enable_byoc_logs ? ["byoc-logs"] : [], local.cluster_agent ? ["kubernetes-operator"] : [])
-    # BYOC Logs' deregistration also reads the kubernetes-operator application key, so it stays with any cluster.
-    app_keys = concat(["workflow-automation"], local.quicklab_cluster_enabled ? ["kubernetes-operator"] : [])
+    app_keys = concat(["workflow-automation"], local.quicklab_cluster_enabled ? ["kubernetes-operator"] : []) # BYOC logs reads the kubernetes-operator application key during deregistration
   }
 }
 
@@ -65,6 +62,41 @@ module "datadog_secrets" {
   tags = { Name = "${var.prefix}-${var.uid}-${local.module}-${each.key}-secret" }
 }
 
+# waits until IAM shows the role's policies, before Datadog assumes the role; see readme.md "Terraform Implementation Details / main.tf"
+# datadog_integration_aws_account depends on this, so it must not be listed here.
+resource "terraform_data" "datadog_aws_integration_ready" {
+  depends_on = [
+    aws_iam_role_policy_attachment.datadog_cur_access,
+    aws_iam_role_policy_attachment.datadog_aws_integration,
+  ]
+
+  provisioner "local-exec" {
+    interpreter = ["/bin/bash", "-c"] # bash, for -o pipefail
+    command     = <<-EOT
+    set -euo pipefail
+    ATTEMPTS=0
+    MAX_ATTEMPTS=30
+    while true; do
+      ATTACHED=$(aws iam list-attached-role-policies --role-name "$ROLE_NAME" --query "length(AttachedPolicies[?PolicyArn=='$POLICY_ARN'])" --output text 2>/dev/null || echo "0")
+      if [ "$ATTACHED" != "0" ]; then
+        echo "IAM policy $POLICY_ARN is attached to role $ROLE_NAME"
+        break
+      fi
+      ATTEMPTS=$((ATTEMPTS + 1))
+      if [ "$ATTEMPTS" -ge "$MAX_ATTEMPTS" ]; then
+        echo "Timed out waiting for $POLICY_ARN to be attached to $ROLE_NAME" >&2
+        exit 1
+      fi
+      sleep 10
+    done
+    EOT
+    environment = {
+      ROLE_NAME  = aws_iam_role.datadog_aws_integration.name
+      POLICY_ARN = aws_iam_policy.datadog_cur_access.arn
+    }
+  }
+}
+
 /*
 
 #! UNUSED
@@ -85,5 +117,3 @@ data "aws_iam_policy_document" "secret_resource_policy" {
 }
 
 */
-
-
