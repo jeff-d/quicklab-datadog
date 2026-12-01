@@ -53,16 +53,7 @@ resource "aws_ssm_association" "datadog_agent_byoc_logs" {
     values = [var.uid]
   }
 
-  # AWS-RunShellScript takes no environment block, so the ALB DNS name is interpolated by
-  # Terraform rather than passed as a shell variable. touch precedes sed because sed -i
-  # fails on a missing file, and the agent installer may not have created it yet. The sed
-  # makes the write idempotent: tee -a alone accumulates duplicate lines every time the
-  # association re-runs. http:// and :80 are both required — the ALB has no 443 listener,
-  # and without a scheme the Agent defaults to TLS and never ingests.
-  # The provider passes each parameter as a single-element list, so a jsonencoded list
-  # arrives as one literal command; a newline-joined string runs as a script.
-  # On a new instance both associations start at boot in no fixed order, so the script
-  # waits up to 10 minutes for the install association to create the Agent's unit.
+  # waits for the Agent's unit, then sets its logs endpoint; see readme.md "Terraform Implementation Details / agent.tf"
   parameters = {
     commands = join("\n", [
       "for i in $(seq 60); do systemctl cat datadog-agent >/dev/null 2>&1 && break; sleep 10; done",
@@ -76,10 +67,7 @@ resource "aws_ssm_association" "datadog_agent_byoc_logs" {
   depends_on = [aws_secretsmanager_secret_version.byoc_logs_ingress_endpoint]
 }
 
-# Fleet Automation configures the log sources but cannot change host permissions: the
-# journal is readable only by the systemd-journal group, and the audit log only by root.
-# auditd's log_group (https://docs.datadoghq.com/integrations/linux-audit-logs/) also
-# covers rotated logs. auditd refuses systemctl restart, so service restarts it.
+# grants the Agent the host permissions Fleet Automation can't set; see readme.md "Terraform Implementation Details / agent.tf"
 resource "aws_ssm_association" "datadog_agent_log_permissions" {
   count            = local.server_agent && contains(var.server_os, "linux") ? 1 : 0
   name             = "AWS-RunShellScript"
@@ -110,9 +98,6 @@ resource "aws_ssm_association" "datadog_agent_log_permissions" {
 # enable Workflows to work with the Datadog API
 #! no Datadog Action Connection resource exists in datadog terraform provider 3.83.0
 resource "datadog_action_connection" "http" {
-  # test the action connection with at https://app.datadoghq.com/actions/connections 
-  # with a GET to Test URL: "{{base_url}}/api/v1/validate"
-
   name = "${var.prefix}-${var.uid}-actions-${local.module}-http"
 
   http {
@@ -181,7 +166,6 @@ resource "datadog_workflow_automation" "agent_config" {
             label       = "Quicklab ID"
             type        = "STRING"
             description = "the id of this quicklab"
-            # defaultValue = ""
           },
           {
             name         = "datadog_agent_hostname"
@@ -228,15 +212,13 @@ resource "datadog_workflow_automation" "agent_config" {
                         patch = {
                           logs = [
                             { type = "journald", path = "/var/log/journal", service = "journald", source = "journald" },
-                            # https://docs.datadoghq.com/integrations/linux-audit-logs/: the log pipeline matches on this service and source
-                            { type = "file", path = "/var/log/audit/audit.log", service = "linux-audit-logs", source = "linux-audit-logs" },
-                            # beginning, not the default end: the Agent starts after dnf has run at boot
-                            { type = "file", path = "/var/log/dnf.log", service = "dnf", source = "dnf", start_position = "beginning" },
+                            { type = "file", path = "/var/log/audit/audit.log", service = "linux-audit-logs", source = "linux-audit-logs" }, # https://docs.datadoghq.com/integrations/linux-audit-logs/: the log pipeline matches on this service and source
+                            { type = "file", path = "/var/log/dnf.log", service = "dnf", source = "dnf", start_position = "beginning" },     # beginning, not the default end: the Agent starts after dnf has run at boot
                           ]
                         }
                       },
                     ]
-                    filter_query = "quicklab-id:{{ Trigger.this_quicklab_id }} AND hostname:{{ Trigger.datadog_agent_hostname }}" # compound filter_query can result in a failed workflow execution: "quicklab-id:${var.uid} AND -enabled_products:logs"
+                    filter_query = "quicklab-id:{{ Trigger.this_quicklab_id }} AND hostname:{{ Trigger.datadog_agent_hostname }}"
                   }
                   type = "deployment"
                 }
@@ -266,7 +248,6 @@ resource "datadog_workflow_automation" "agent_config" {
               y = 192
             }
           }
-          # outboundEdges = []
         }
       ]
 
@@ -295,12 +276,9 @@ resource "datadog_monitor" "new_datadog_agent" {
   priority         = "5" # (string) Integer from 1 (high) to 5 (low)
   new_host_delay   = 0
   new_group_delay  = 0
-  evaluation_delay = 0    #? necessary for audit alerts? 
-  include_tags     = true # default: true
-  # groupby_simple_monitor = false
-  # .rollup("count").by(\"@metadata.host_metadata.hostname\").last("1m") > 0 
-  # .rollup("count").last("1m") > 0 
-  query = <<EOT
+  evaluation_delay = 0 #? necessary for audit alerts? 
+  include_tags     = true
+  query            = <<EOT
             audits("@evt.name:\"Datadog Agent\" @metadata.event_name:\"Agent Installed\" @action:created status:info !@metadata.agent_metadata.install_method_tool:datadog-operator").rollup("count").by("@metadata.host_metadata.hostname").last("1m") > 0 
           EOT
 
@@ -311,170 +289,3 @@ resource "datadog_monitor" "new_datadog_agent" {
 
   tags = [for k, v in local.datadog_tags : "${k}:${v}" if v != null] # a list of key:value pairs
 }
-
-#! UNUSED (agent config patch)
-/*
-
-#! process_config seems to produce error:
-#! 400 Bad Request: {"errors":[{"title":"Failed to create configuration. 
-#! Supported integrations are: apache, docker, gunicorn, kafka, logs, pgbouncer, redisdb, snmp, tomcat, win32_event_log. 
-#! Please try again or contact support if the issue persists"}]}
-
-patch = {
-  process_config = {
-    process_collection = {
-      enabled = true
-    }
-    run_in_core_agent = {
-      enabled = true
-    }
-  }
-  logs_enabled = true
-  logs_config = {
-    file_wildcard_selection_mode = "by_modification_time"
-  }
-}
-
-*/
-
-
-#! UNUSED (intended to set hostname during agent installation)
-/*
-
-locals {
-  # get the one linux instance's private dns name 
-  linux_server_private_dns = try(data.aws_instance.linux_server[0].private_dns, null)
-
-
-  # get the instance id of the first one (should only be one)
-  linux_server_instance_id = (
-    contains(var.server_os, "linux") && length(data.aws_instances.linux_server[0].ids) > 0
-    ? sort(data.aws_instances.linux_server[0].ids)[0]
-    : null
-  )
-}
-
-# get the full instance details for the one linux instance
-data "aws_instance" "linux_server" {
-  count = contains(var.server_os, "linux") && local.linux_server_instance_id != null ? 1 : 0
-
-  instance_id = local.linux_server_instance_id
-
-  depends_on = [data.aws_instances.linux_server]
-}
-
-# get the linux server instances
-data "aws_instances" "linux_server" {
-  count = contains(var.server_os, "linux") ? 1 : 0
-
-  instance_state_names = ["running"]
-
-  filter {
-    name   = "tag:ServerOS"
-    values = ["linux"]
-  }
-
-  filter {
-    name   = "tag:quicklab-id"
-    values = [var.uid]
-  }
-}
-
-*/
-
-#! UNUSED (part of workflow spec)
-/*
-
-
-    inputSchema = {
-      parameters = [
-        {
-          defaultValue = "quicklab-id:${var.uid}",
-          name         = "filterQuery",
-          type         = "STRING"
-        }
-      ]
-    }
-
-    
-    outputSchema = {
-      parameters = [
-        {
-          name  = "output",
-          type  = "ARRAY_OBJECT",
-          value = "outputValue"
-        }
-      ]
-    }
-
-triggers = [
-  {
-    scheduleTrigger = {
-      rruleExpression = "FREQ=MINUTELY;INTERVAL=30" # fleet automation deployment run duration is 4m for 1 agent and 8m for 2 agents
-    }
-    startStepNames = ["Create_Fleet_Automation_Deployment"]
-  }
-]
-
-*/
-
-#! UNUSED (part of monitor definition)
-/*
-priority = "5" 
-include_tags = true # default: true
-tags = [for k, v in local.datadog_tags : "${k}:${v}" if v != null] # a list of key:value pairs
-
-# draft_status = "draft" # draft|published (default: published)
-
-# query:
-# https://docs.datadoghq.com/api/latest/monitors/#audit-alert-query
-audits('@evt.name:\"Datadog Agent\" @action:created).rollup('count').by('@metadata.host_metadata.hostname').last('5m') > 0
-"@action:created AND @evt.name:'Datadog Agent' AND -status:error"
-
-Audit Alert Query
-Example: audits(query).rollup(rollup_method[, measure]).last(time_window) operator #
-
-query The search query - following the Log search syntax.
-rollup_method The stats roll-up method - supports count, avg and cardinality.
-measure For avg and cardinality rollup_method - specify the measure or the facet name you want to use.
-time_window #m (between 1 and 2880), #h (between 1 and 48).
-operator <, <=, >, >=, ==, or !=.
-# an integer or decimal number used to set the threshold.
-
-query    = "audits(@evt.name:\"Datadog Agent\" @action:created).rollup(count).last(5m) > 0"
-
-query = <<EOT
-audits("@evt.name:\"Datadog Agent\" @action:created").rollup("count").last("5m") < 0
-EOT
-
-query    = <<EOT
-              audits("@evt.name:\"Datadog Agent\" @action:created").rollup("count").last("5m") > 0
-              EOT
-
-
-*/
-
-#! UNUSED (uninstall datadog agent)
-/*
-
-resource "aws_ssm_association" "server_uninstall" {
-  for_each         = var.create_server ? toset(var.server_os) : []
-  name             = "arn:${data.aws_partition.current.partition}:ssm:${data.aws_region.current.region}:865078226113:document/datadog-agent-installation-${each.value}"
-  association_name = "datadog-agent-uninstall-${each.value}_${var.prefix}-${var.uid}"
-  parameters = merge(
-    {
-      action = "Uninstall"                                               #! no default action specified for Windows document
-      apikey = try(datadog_api_key.this["agent-installation"].key, null) #! secret leaks in: SSM State Manager -> Association ID -> Parameters
-      site   = var.datadog_site
-      # hostname = null                             
-      tags = join(",", [for k, v in local.datadog_tags : "${k}:${v}" if v != null]) # a comma-separated string of key:value pairs
-    }
-  )
-
-  lifecycle {
-    replace_triggered_by = [datadog_api_key.this["agent-installation"].key, terraform_data.datadog_tags]
-  }
-
-}
-
-*/
