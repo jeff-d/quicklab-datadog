@@ -14,8 +14,6 @@ locals {
   datadog_operator_helm_release_name = "datadog-operator"
   datadog_operator_namespace         = "datadog"
 
-  # Not "datadog-secret": that name is already taken in this namespace by the secret the
-  # operator generates from the DatadogAgent CR's own credentials, so reusing it collides.
   datadog_agent_keys_secret = "datadog-agent-keys"
 
   datadog_operator_values = {
@@ -104,10 +102,7 @@ resource "helm_release" "datadog_operator" {
   values = [yamlencode(local.datadog_operator_values)] # object keys merge, arrays replace 
 }
 
-# Hold the Agent's credentials in a Kubernetes secret rather than as literals in the
-# DatadogAgent CR, so the generated DatadogAgent-deployment.yaml on disk carries no keys.
-# triggers_replace hashes the keys (rather than omitting them) so a rotation actually
-# reaches the cluster; hashing keeps plaintext out of plan output.
+# the Agent's keys, in a Kubernetes secret rather than the CR; see readme.md "Terraform Implementation Details / kubernetes.tf"
 resource "terraform_data" "datadog_agent_secrets" {
   count      = local.cluster_agent ? 1 : 0
   depends_on = [helm_release.datadog_operator]
