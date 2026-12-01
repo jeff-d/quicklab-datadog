@@ -21,13 +21,35 @@ Where an ordering or a value is not recoverable from reading a resource in isola
 
 ### Server log collection is split between Fleet Automation and SSM
 
-Fleet Automation can write the Agent's configuration files but nothing else on the host, and it rejects `logs_dd_url`. So the work is split three ways. The workflow fired by the "New Datadog Agent Installed" monitor sends one deployment with two config operations: `logs_enabled` in `datadog.yaml`, and a `conf.d/logs.d` file with the same sources the otelcol server collects. Those are journald, the audit log (service and source `linux-audit-logs`, which the Linux Audit Logs pipeline matches on) and `dnf.log`. `dnf.log` is read from the beginning, because the Agent starts after dnf has run at boot. Keeping both operations in one deployment also means a later deployment can't drop one of them. An SSM association gives `dd-agent` read access, by adding it to `systemd-journal` and setting auditd's `log_group = dd-agent`, which also covers rotated audit logs. With BYOC Logs, a second association points `logs_dd_url` at its internal load balancer. Both associations wait for the install association to create the Agent's unit, since on a new instance all of them start at boot in no fixed order.
+Fleet Automation can write the Agent's configuration files but nothing else on the host, and it rejects `logs_dd_url`. So the work is split three ways. The workflow fired by the "New Datadog Agent Installed" monitor sends one deployment with two config operations: `logs_enabled` in `datadog.yaml`, and a `conf.d/logs.d` file with the same sources the otelcol server collects. Those are journald, the audit log (service and source `linux-audit-logs`, which the Linux Audit Logs pipeline matches on) and `dnf.log`. `dnf.log` is read from the beginning, because the Agent starts after dnf has run at boot. Keeping both operations in one deployment also means a later deployment can't drop one of them. An SSM association gives `dd-agent` read access, by adding it to `systemd-journal` and setting auditd's `log_group = dd-agent`, which also covers rotated audit logs. auditd refuses `systemctl restart`, so the association restarts it with `service auditd restart`. With BYOC Logs, a second association points `logs_dd_url` at its internal load balancer. Both associations wait for the install association to create the Agent's unit, since on a new instance all of them start at boot in no fixed order.
 
 On a server that still ran an OpenTelemetry Collector after a switch from `"otelcol"`, Fleet listed the collector on the host and its config deployments failed with "No packages were eligible for update" (tested 2026-10-30). The same deployment succeeded on a fresh server, and QuickLab now replaces the server when `observability_collector` changes.
 
+### The install script points the Agent at BYOC Logs
+
+`AWS-RunShellScript` takes no environment block, so Terraform interpolates the load balancer's DNS name into the command. The script waits up to 10 minutes for the install association to create the Agent's systemd unit (on a new instance both associations start at boot in no fixed order), then creates `/etc/datadog-agent/environment` if it is missing (`sed -i` fails on a missing file and the installer may not have created it yet), deletes any `DD_LOGS_CONFIG_*` lines with `sed` and appends three settings: `DD_LOGS_CONFIG_LOGS_DD_URL`, `DD_LOGS_CONFIG_FORCE_USE_HTTP` and `DD_LOGS_CONFIG_EXPECTED_TAGS_DURATION` (BYOC Logs needs the Agent to add the host tags up front, which Datadog's SaaS intake does after ingestion), and restarts the Agent. The delete makes the write idempotent: appending alone adds duplicate lines each time the association re-runs. The URL carries `http://` and `:80` because the load balancer has no 443 listener, and without a scheme the Agent defaults to TLS and never ingests. The provider passes each parameter as a single-element list, so a `jsonencode`d list arrives as one literal command; a newline-joined string runs as a script.
+
+### The Fleet workflow runs on an install event, not on a schedule
+
+The monitor fires when an Agent install event appears, and its query groups by hostname, so each new host starts its own workflow run with that host's name. An earlier version ran the workflow every 30 minutes instead, which worked but was crude and costly: a Fleet Automation deployment takes about 4 minutes for one Agent and 8 for two, and every workflow execution counts toward the Datadog bill even when no Agent needs the change. The module deliberately doesn't uninstall the Agent on destroy (an uninstall association was written and never used, since the server goes with the lab) and doesn't set the Agent's hostname at install (a lookup of the Linux instance for the install document's `hostname` parameter was written and never used, so the Agent's own detection decides).
+
+### The action connection
+
+The workflow calls Datadog's API through `datadog_action_connection.http`, authenticated with the `workflow-automation` keys. To test it by hand, open the connection on Datadog's Actions connections page and run a GET against the Test URL `{{base_url}}/api/v1/validate`.
+
+### The deployment's `filter_query`
+
+The Fleet deployment targets one host in one lab: `quicklab-id:{{ Trigger.this_quicklab_id }} AND hostname:{{ Trigger.datadog_agent_hostname }}`, both values from the monitor's message. Datadog documents `filter_query` as taking the Datadog query syntax, with examples such as `env:prod AND service:web` and `env:prod AND datacenter:us-east-1`; the endpoint answers 400 when the query matches no host eligible for the deployment, and `dry_run: true` resolves the targets without deploying anything. The code used to carry a note that a compound query can fail the workflow execution, with `quicklab-id:<id> AND -enabled_products:logs` as the failing example (a negated attribute term). The cause wasn't recorded, so it is unexplained: a dry run against a lab's host would show it.
+
 ## aws-integration.tf
 
-_Inline._
+### The external ID is minted before the integration
+
+`datadog_integration_aws_external_id.this` is created here, rather than read back from `datadog_integration_aws_account`, so the cross-account role can exist before the integration does. Datadog validates the integration by assuming that role when the integration is created, and a role that doesn't exist yet gets the account recorded as "disabled or misconfigured", which later fails the Cloud Cost Management config's role-assumption and S3 access checks. An external ID that goes unused expires after 48 hours, so if an apply creates it, fails before the integration exists and isn't retried for two days, mint a new one:
+
+```bash
+terraform apply -replace='module.datadog[0].datadog_integration_aws_external_id.this'
+```
 
 ## byoc-logs.tf
 
@@ -52,6 +74,26 @@ If a finalizer never clears, the uninstall fails at the release's `timeout` (600
 ### RDS password character set
 
 `random_password.byoc_logs_db` sets `override_special` explicitly: RDS rejects `/`, `@`, `"`, and space in `MasterUserPassword`. The value is separately `urlencode`d where it is composed into the metastore connection string.
+
+### The database password is set by Terraform
+
+`module.byoc_logs_db` sets `manage_master_user_password = false` and passes the password from `random_password.byoc_logs_db`. The metastore reaches the database through a connection string with the password embedded (`QW_METASTORE_URI`, in the `cloudprem-metastore-uri` secret), so Terraform has to know it. RDS refuses a password when it manages the master user password itself, and a managed password lives in a Secrets Manager secret that RDS creates and rotates, every seven days by default, which would leave the connection string stale within a week.
+
+### BYOC Logs deregisters itself on destroy
+
+BYOC Logs registers the cluster with Datadog's control plane when the searcher pods dial out over the reverse WebSocket (`CP_ENABLE_REVERSE_CONNECTION`). Neither `helm uninstall` nor deleting the namespace removes that registration: the chart (0.7.0, checked 2026-11-30) has only create-time jobs and no pre-delete hook. Destroyed labs used to leave "Inactive" rows on the BYOC Logs Clusters page (observed when the resource was added); whether the control plane now expires them is not confirmed. `terraform_data.byoc_logs_deregister` exists only to carry a destroy-time provisioner that deletes the registration through the control plane's API.
+
+The two `depends_on` edges look backwards because Terraform destroys dependents first. `helm_release.byoc_logs` depends on the resource, so the release is uninstalled first; the resource depends on `module.datadog_secrets`, so it runs before the secrets are deleted (`recovery_window_in_days = 0`) and, transitively, before the Datadog keys are revoked, since the secrets module consumes those keys. The destroy order is helm uninstall, deregister, secrets, Datadog keys. The resource is a create-time no-op.
+
+A destroy-time provisioner may only reference `self`, so every value the script needs is carried in `triggers_replace`, but not the keys: that keeps credentials out of state, and a key rotation would otherwise replace the resource and deregister a live cluster. The script reads the `byoc-logs` API key and the `kubernetes-operator` application key from Secrets Manager at destroy time instead. It matches registrations by prefix rather than equality, because the control plane appends a suffix (for example `-7ef62641`) when a cluster id collides, so a destroy also sweeps up rows leaked by earlier applies of the same lab; the prefix is the lab's own cluster id, which is what makes the delete safe. `connection_status` is reported but never used to skip a delete, since right after the uninstall the control plane may not have timed out the connection yet. The endpoint is `/api/unstable/`, so every failure path warns and exits 0 instead of blocking the destroy. The script needs `jq`, already a de facto dependency of this repository.
+
+### The load balancer is polled after the release
+
+The load balancer controller creates the ALB asynchronously after `helm_release.byoc_logs` completes, and `data.aws_lb` has no built-in retry on "not found" ([terraform-provider-aws #40520](https://github.com/hashicorp/terraform-provider-aws/issues/40520)). A `local-exec` provisioner gated by `depends_on` is the HashiCorp-recommended workaround ([#26026](https://github.com/hashicorp/terraform-provider-aws/issues/26026)), so `terraform_data.byoc_logs_alb_exists` polls for the ALB by tag. It polls only for its existence: `dns_name` is assigned at creation, before the ALB is `active`, and nothing downstream needs more than the DNS name. It runs under bash for the reason given under `main.tf`.
+
+### The service account uses Pod Identity
+
+BYOC Logs reaches S3 through `aws_eks_pod_identity_association.byoc_logs`, not through IRSA, so the chart's `serviceAccount.eksRoleName` is left unset and the values template doesn't carry it.
 
 ## cloudtrail.tf
 
@@ -150,9 +192,32 @@ The Operator creates the Cluster Agent and the node Agents after `kubectl apply`
 
 `var.apm_instrumentation_namespaces` becomes the `DatadogAgent`'s `features.apm.instrumentation.enabledNamespaces`; empty (the default) instruments the whole cluster. QuickLab passes the demo's namespace, so pods created elsewhere while the Cluster Agent's webhook is still running, such as kube-stack's during a switch to `"otelcol"`, aren't injected with CSI volumes their departing driver can no longer mount.
 
+### The Agent's BYOC Logs URL carries a scheme
+
+`BYOC_LOGS_INDEXER_URL` is `http://cloudprem-indexer.<namespace>.svc.cluster.local:7280`, scheme included. Without one the Agent defaults to HTTPS, the BYOC Logs indexers speak plain HTTP on 7280, and the Agent falls back to TLS over TCP, which never ingests ([Datadog's guide](https://docs.datadoghq.com/cloudprem/ingest/agent/)).
+
+### The manifest isn't ordered after BYOC Logs
+
+`terraform_data.datadog_agent_manifest` deliberately has no `depends_on` on `helm_release.byoc_logs`. The `DatadogAgent` references BYOC Logs only as a DNS string, never as a Kubernetes object, so the edge would buy no correctness and would couple failures: `helm_release.byoc_logs` sets `atomic = true`, so a failed BYOC Logs install fails the apply, the `DatadogAgent` would never be applied, and metrics, APM, live processes and the orchestrator explorer would be lost along with logs. The Agent heals instead: its logs agent retries a missing destination indefinitely with backpressure, and the file tailer doesn't commit offsets until a send succeeds.
+
 ## main.tf
 
-_Inline._
+### Which keys the module creates
+
+`local.datadog_secrets` decides which Datadog keys exist, and `module.datadog_secrets` stores each one in Secrets Manager. Every key has one consumer:
+
+- **API keys:** `agent-installation` (the SSM install association), `workflow-automation` (the Fleet workflow's action connection and the Cloud Cost Management validator), `log-forwarder` (the Forwarder), `byoc-logs` (BYOC Logs and its destroy-time deregistration; only with `enable_byoc_logs`) and `kubernetes-operator` (the Datadog Operator; only with the cluster Agent).
+- **Application keys:** `workflow-automation` (the same consumers as its API key) and `kubernetes-operator` (the Operator, and BYOC Logs' deregistration).
+
+BYOC Logs' deregistration calls an unstable control-plane endpoint that needs an application key as well as an API key. It reads the `kubernetes-operator` application key from Secrets Manager at destroy time, so that key is created for any cluster (`local.quicklab_cluster_enabled`), not only when the Operator is installed.
+
+### Datadog assumes the cross-account role when it creates the integration
+
+Both the Datadog AWS integration and the Cloud Cost Management config validate their access by assuming the cross-account role, and they do it when they are created: the integration as soon as it exists, the CCM config through the checks described under `costmanagement.tf`. So the role's policy attachments must be visible before either is created. Terraform's graph guarantees the attachments exist by then, but IAM's read path is eventually consistent, and a cross-account role assumption may not see them yet.
+
+`terraform_data.datadog_aws_integration_ready` closes that gap. It depends on both attachments and polls IAM's own read API (`aws iam list-attached-role-policies`, up to 30 times, 10 seconds apart) until the CUR access policy shows on the role, instead of guessing at a fixed sleep. Data sources and APIs with no built-in retry are a known gap ([terraform-provider-aws #40520](https://github.com/hashicorp/terraform-provider-aws/issues/40520)), and a `local-exec` provisioner gated by `depends_on` is the HashiCorp-recommended workaround ([#26026](https://github.com/hashicorp/terraform-provider-aws/issues/26026)). `datadog_integration_aws_account` depends on it, so it must never list that resource in its own `depends_on`. It lives here because both `aws-integration.tf` and `costmanagement.tf` rely on it.
+
+Every provisioner here that needs `-o pipefail` is pinned to bash (this one, `datadog_ccm_config_ready`, `byoc_logs_alb_exists` and the Agent manifest apply): `local-exec` defaults to `/bin/sh`, which is dash on Debian-family runners such as GitHub's `ubuntu-latest` and has no `-o pipefail`.
 
 ## provider.tf
 
