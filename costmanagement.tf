@@ -125,7 +125,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "cur" {
   rule {
     id     = "default retention"
     status = "Enabled"
-    expiration { days = 7 }
+    expiration { days = 4 }
     filter {} # applies to all bucket objects
   }
 }

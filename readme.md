@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Terraform Implementation Details
 
-Why the configuration is shaped the way it is, file by file. There is a section for each file that needs one; a file without a section, such as `cloudtrail.tf`, keeps only section headers and short notes in its code.
+Why the configuration is shaped the way it is, file by file. There is a section for each file that needs one; a file without a section, such as `outputs.tf`, keeps only section headers and short notes in its code.
 
 This module is consumed by [QuickLab](https://github.com/jeff-d/quicklab) as `module.datadog`, pinned to the `v1.0.0` tag (`?ref=v1.0.0`), which moves with every change to this module, so a change reaches a lab only once it is pushed, the tag is moved, and the lab runs `terraform get -update`. How the two are wired together (what QuickLab passes to the reference-carrier variables, and why) is in QuickLab's readme under "Terraform Implementation Details / Datadog". What follows is this module's own internals.
 
@@ -95,6 +95,12 @@ The load balancer controller creates the ALB asynchronously after `helm_release.
 
 BYOC Logs reaches S3 through `aws_eks_pod_identity_association.byoc_logs`, not through IRSA, so the chart's `serviceAccount.eksRoleName` is left unset and the values template doesn't carry it.
 
+## cloudtrail.tf
+
+### Bucket retention
+
+The CloudTrail bucket expires objects after one day and the CUR bucket after four (`expiration { days = 1 }` and `{ days = 4 }`). They are cost safeguards for a lab, not settings, and they are unrelated to each other and to BYOC Logs: the module has no input for either. The CloudTrail bucket is a destination: an S3 notification hands each object to the Forwarder as it lands, so nothing has to stay. The CUR bucket is a source that Datadog reads on its own schedule, and Datadog documents no lifecycle for it; its docs say data can take 48 to 72 hours to appear after a complete report is generated, and S3 rounds an expiry up to the next midnight UTC, so four days outlasts that window. The BYOC Logs bucket is different because its expiry is coupled to the index: `byoc_logs_retention` (default 7 days) sets both the index's retention settings and that bucket's lifecycle rule, so the two can't disagree.
+
 ## costmanagement.tf
 
 ### The export's query names every column
@@ -116,7 +122,7 @@ That returns 127 columns. The baseline schema with both content options off is 1
 
 `INCLUDE_RESOURCES` and `INCLUDE_SPLIT_COST_ALLOCATION_DATA` are the two content options Datadog's docs require, and `TIME_GRANULARITY = "HOURLY"` is the granularity they ask for. Split cost allocation also needs AWS Split Cost Allocation opted in under Cost Explorer preferences. `INCLUDE_IAM_PRINCIPAL_DATA` (optional in the docs, scoped to user-level Bedrock allocation) and `INCLUDE_CAPACITY_RESERVATION_DATA` (not mentioned at all) are left off; enabling both would add four more columns. `INCLUDE_MANUAL_DISCOUNT_COMPATIBILITY = "FALSE"` and `BILLING_VIEW_ARN` are AWS-side requirements rather than Datadog ones — the Terraform resource requires every table configuration value once any is set, and the CUR table additionally requires a billing view.
 
-On the delivery side, `PARQUET` satisfies the docs' "GZIP or Parquet" and `CREATE_NEW_REPORT` matches "create new report version"; `OVERWRITE_REPORT` is cheaper if the bucket's 7-day lifecycle is not enough, at the cost of departing from the documented setting. `SYNCHRONOUS` is the only value AWS accepts for `refresh_cadence`, and is what "refresh automatically" means in API terms.
+On the delivery side, `PARQUET` satisfies the docs' "GZIP or Parquet" and `CREATE_NEW_REPORT` matches "create new report version"; `OVERWRITE_REPORT` is cheaper if the bucket's 4-day lifecycle is not enough, at the cost of departing from the documented setting. `SYNCHRONOUS` is the only value AWS accepts for `refresh_cadence`, and is what "refresh automatically" means in API terms.
 
 Get the content options right on the first apply. AWS does not allow table configurations to change after an export is created, and the provider marks `table_configurations`, `name`, `format`, `compression`, and `output_type` as requiring replacement. `query_statement` is updatable in place, so the column list can be revised later without replacing the export.
 

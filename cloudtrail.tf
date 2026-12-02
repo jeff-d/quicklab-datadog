@@ -53,7 +53,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "trail" {
   rule {
     id     = "default retention"
     status = "Enabled"
-    expiration { days = 7 }
+    expiration { days = 1 }
     filter {} # empty object '{}' applies to all bucket objects
   }
 }
