@@ -321,7 +321,7 @@ The provider types attributes like `logs_config.lambda_forwarder.sources` as `li
 
 ### Tests pin datadog_site to datadoghq.com
 
-The forwarder module carries its own `dd_site` allowlist that omits `uk1.datadoghq.com` and `us2.ddog-gov.com`, both of which Datadog publishes and this module's validation accepts, and `module "datadog_forwarder"` is ungated — so a plan with either site fails inside a dependency. That gap is being raised upstream. Tests pin a site that is valid in both lists so no test outcome depends on the discrepancy, and none asserts that the two affected sites plan cleanly, which would couple this repository's CI to a third-party fix.
+The forwarder module carries its own `dd_site` allowlist. In the 1.x line this module requests (`~> 1.0`, which resolves to 1.4.4) it omits `uk1.datadoghq.com` and `us2.ddog-gov.com`, both of which Datadog publishes and this module's validation accepts, and `module "datadog_forwarder"` is ungated, so a plan with either site fails inside the dependency. Upstream added both ([pull request 56](https://github.com/DataDog/terraform-aws-log-lambda-forwarder-datadog/pull/56) in v2.0.2 and [57](https://github.com/DataDog/terraform-aws-log-lambda-forwarder-datadog/pull/57) in v2.0.3), but 2.x is a major release that removed `dd_fetch_step_functions_tags`, which this module sets, so the fix arrives with the forwarder version bump. Tests pin a site that is valid in both lists so no test outcome depends on the discrepancy, and none asserts that the two affected sites plan cleanly, which would couple this repository's CI to the forwarder version.
 
 ### What the mocked tests cannot see
 

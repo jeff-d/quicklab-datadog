@@ -72,11 +72,11 @@ run "accepts_a_published_site_parameter" {
 }
 
 # Deliberately not tested: uk1.datadoghq.com and us2.ddog-gov.com. Datadog publishes both
-# and this module's validation accepts both, but the forwarder submodule carries its own
-# stale dd_site allowlist that omits them, and module "datadog_forwarder" is ungated, so
-# a plan with either site fails inside a dependency. That gap is being raised upstream.
-# Asserting on it here would couple this repository's CI to a third-party fix, and the
-# escape hatch that would work around it, skip_dd_site_validation, is marked
+# and this module's validation accepts both, but the 1.x forwarder submodule (~> 1.0) has
+# a dd_site allowlist that omits them, and module "datadog_forwarder" is ungated, so a
+# plan with either site fails inside a dependency. Upstream added both in 2.0.2 and 2.0.3.
+# Asserting on it here would couple this repository's CI to the forwarder version, and
+# the escape hatch that would work around it, skip_dd_site_validation, is marked
 # internal-use-only upstream.
 
 ## server_os
