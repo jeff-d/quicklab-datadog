@@ -156,7 +156,7 @@ resource "local_file" "datadog_agent_manifest" {
       DATADOG_AGENT_DEPLOYMENT       = local.datadog_agent_deployment
       APM_INSTRUMENTATION_NAMESPACES = var.apm_instrumentation_namespaces
       DATADOG_TAGS                   = [for k, v in local.datadog_tags : "${k}:${v}" if v != null]
-      BYOC_LOGS_INDEXER_URL          = var.enable_byoc_logs ? "http://cloudprem-indexer.${local.byoc_logs.namespace}.svc.cluster.local:7280" : ""
+      BYOC_LOGS_INDEXER_URL          = var.enable_byoc_logs ? local.byoc_logs_indexer_url : ""
     }
   )
   filename        = "${path.module}/templates/DatadogAgent-deployment.yaml"

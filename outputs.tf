@@ -46,5 +46,5 @@ output "byoc_logs_ingress_endpoint" {
 
 output "byoc_logs_indexer_endpoint" {
   description = "Internal Kubernetes service endpoint of the BYOC Logs indexer."
-  value       = local.quicklab_cluster_enabled && var.enable_byoc_logs ? "http://${local.byoc_logs.helm_release}-indexer.${local.byoc_logs.namespace}.svc.cluster.local:7280" : null
+  value       = local.quicklab_cluster_enabled && var.enable_byoc_logs ? local.byoc_logs_indexer_url : null
 }

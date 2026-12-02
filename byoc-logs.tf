@@ -43,6 +43,7 @@ locals {
     name_override     = ""
     internal_lb_name  = "${var.prefix}-${var.uid}-${local.module}-byoc-logs" # limit 32 characters
   }
+  byoc_logs_indexer_url = "http://${local.byoc_logs.helm_release}-indexer.${local.byoc_logs.namespace}.svc.cluster.local:7280"
   byoc_logs_chart_version = local.quicklab_cluster_enabled && var.enable_byoc_logs ? [
     for c in yamldecode(data.http.datadog_helm_index[0].response_body).entries["cloudprem"] : c.version if !strcontains(c.version, "-")
   ][0] : null
