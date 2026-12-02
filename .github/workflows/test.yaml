@@ -37,6 +37,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
 
+      - name: REUSE Lint
+        uses: fsfe/reuse-action@v6
+
       # Pinned to the version the suite is verified against; the module itself only
       # requires >= 1.12 (minimums only), and the calling root module sets the upper bound.
       - name: Setup Terraform
