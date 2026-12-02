@@ -9,6 +9,77 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 | Tests | [ ![ test ](https://github.com/jeff-d/quicklab-datadog/actions/workflows/test.yaml/badge.svg?event=push) ](https://github.com/jeff-d/quicklab-datadog/blob/main/.github/workflows/test.yaml) [ ![ integration ](https://github.com/jeff-d/quicklab-datadog/actions/workflows/integration.yaml/badge.svg?branch=main) ](https://github.com/jeff-d/quicklab-datadog/blob/main/.github/workflows/integration.yaml) |
 | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 
+# quicklab-datadog
+
+Connects a [QuickLab](https://github.com/jeff-d/quicklab) lab to Datadog. It integrates the lab's AWS account, installs and configures the Datadog Agent on the lab's servers and in its EKS cluster, collects AWS logs through the Datadog Forwarder, and can run BYOC Logs, Datadog's log management in your own cloud, in the cluster.
+
+## What it creates
+
+- Datadog API and application keys, each stored in Secrets Manager (`main.tf`).
+- The Datadog AWS integration: a cross-account IAM role, its external ID, and the integration's metrics, resources, logs and traces settings (`aws-integration.tf`).
+- Cloud Cost Management: a CUR 2.0 export with its S3 bucket, and the Datadog Cloud Cost Management configuration (`costmanagement.tf`).
+- The Datadog Forwarder Lambda function and the log subscriptions for `autosubscribe_log_sources` (`forwarder.tf`), plus a regional CloudTrail trail and its S3 bucket when `"cloudtrail"` is one of them (`cloudtrail.tf`).
+- With `create_server` and `observability_collector = "ddagent"`: the Agent on the Linux and Windows servers, installed through SSM, and a monitor and a Fleet Automation workflow that turn on log collection (`agent.tf`).
+- With `cluster_enabled` and `observability_collector = "ddagent"`: the Datadog Operator and a `DatadogAgent` for the cluster (`kubernetes.tf`).
+- With `cluster_enabled` and `enable_byoc_logs`: BYOC Logs, which is a Helm release, a PostgreSQL metastore on RDS, an S3 bucket, a Pod Identity association and a secret that holds the ingress endpoint (`byoc-logs.tf`).
+
+## Usage
+
+```hcl
+module "datadog" {
+  source = "git::https://github.com/jeff-d/quicklab-datadog.git?ref=v1.0.0"
+
+  datadog_site = "datadoghq.com"
+  prefix       = "quicklab"
+  uid          = "ab12"
+}
+```
+
+`datadog_site` is the only required input. `prefix` and `uid` default to `null` but name every resource (`<prefix>-<uid>-…`), so set both. The servers and cluster are the caller's: pass `create_server`, `server_os`, `cluster_enabled` and `cluster_name` to turn on the matching resources, and the reference-carrier variables under `variables.tf` below to order the module against the caller's cluster.
+
+## Prerequisites
+
+- Terraform 1.12 or later, and the `aws`, `datadog`, `helm`, `http`, `local` and `random` providers at the versions in `provider.tf`. The caller configures the `aws` and `datadog` providers; the `datadog` provider needs an API key and an application key (see `provider.tf` below).
+- On the machine that runs Terraform: `bash`, the `aws` CLI signed in to the lab's account, `kubectl` with the cluster's kubeconfig at `~/.kube/<cluster_name>`, `jq` and `curl`. The module's `local-exec` provisioners run them.
+
+## Inputs
+
+| Name | Description | Type | Default | Required |
+| --- | --- | --- | --- | --- |
+| `prefix` | Prefix of every resource name the module creates, as `<prefix>-<uid>-…`. | `string` | `null` | no |
+| `uid` | QuickLab Lab ID, the second part of every resource name. | `string` | `null` | no |
+| `vpc_id` | ID of the VPC hosting BYOC Logs. Only read when `cluster_enabled` and `enable_byoc_logs` are both true; omit otherwise. | `string` | `null` | no |
+| `create_server` | Whether the caller creates QuickLab servers. Gates the module's server resources, together with `server_os`. | `bool` | `false` | no |
+| `server_os` | Operating systems of the QuickLab servers: `linux` and/or `windows`. | `list(string)` | `[]` | no |
+| `cluster_name` | Name of the EKS cluster to integrate with Datadog. Set to null (or omit) when no QuickLab cluster is provisioned. | `string` | `null` | no |
+| `cluster_enabled` | Whether the caller's Cluster component is enabled. Gates the module's cluster resources. Pass the caller's `create_cluster`, not a value derived from `cluster_name`, which is unknown until apply (see the readme). | `bool` | `false` | no |
+| `kubeconfig_ready` | Reference carrier, never read: orders `helm_release.datadog_operator`, `helm_release.byoc_logs` and `terraform_data.byoc_logs_secrets` after the Cluster component writes its kubeconfig (see the readme). | `any` | `null` | no |
+| `lbc_ready` | Reference carrier, never read: orders `terraform_data.byoc_logs_secrets` after the Cluster component's aws-load-balancer-controller release, so the controller outlives the BYOC Logs release on destroy (see the readme). | `any` | `null` | no |
+| `karpenter_ready` | Reference carrier, never read: orders `terraform_data.byoc_logs_secrets` after the Cluster component's Karpenter NodePool and EC2NodeClass. Null when the cluster is disabled or `cluster_autoscaler` is not `karpenter` (see the readme). | `any` | `null` | no |
+| `datadog_site` | Datadog site parameter in domain form (e.g. datadoghq.com), not the region code (e.g. US1). Reference: https://docs.datadoghq.com/getting_started/site/#access-the-datadog-site | `string` |  | yes |
+| `integration_role_name` | Name of the cross-account IAM role for the Datadog AWS integration. The default name gets the `<prefix>-<uid>-` prefix; any other name is used as given. | `string` | `"DatadogIntegrationRole"` | no |
+| `cloud_resource_tags` | Tags added to every AWS resource. | `map(string)` | `{}` | no |
+| `datadog_tags` | Tags added to every Datadog resource and to collected telemetry. | `map(string)` | `{}` | no |
+| `autosubscribe_log_sources` | Log-ready AWS services to subscribe automatically to the Datadog Forwarder Lambda function. Names outside Datadog's list (`aws_logs_services` of the `datadog_integration_aws_available_logs_services` data source) are dropped silently. | `list(string)` | `[]` | no |
+| `observability_collector` | The collector on QuickLab servers: "ddagent" (the Datadog Agent, installed by this module) or "otelcol" (the OpenTelemetry Collector, installed by the caller). | `string` | `"ddagent"` | no |
+| `apm_instrumentation_namespaces` | Namespaces single-step instrumentation injects into. Empty (the default) instruments the whole cluster. | `list(string)` | `[]` | no |
+| `enable_byoc_logs` | Whether to enable BYOC Logs, Datadog's log management in your own cloud. It runs in the cluster, so it requires `cluster_enabled`. | `bool` | `false` | no |
+| `byoc_logs_retention` | Days to retain logs in the BYOC Logs index, in both its retention settings and the S3 bucket's lifecycle rule. Must be positive. | `number` | `7` | no |
+| `enable_cloud_security` | Whether to enable Datadog Cloud Security products. | `bool` | `false` | no |
+
+## Outputs
+
+| Name | Description |
+| --- | --- |
+| `agent_endpoints` | IPv4 ranges of the endpoints the Agents send data to, from Datadog's published IP ranges. |
+| `org_name` | Name of the Datadog organization the credentials belong to. |
+| `org_id` | ID of the Datadog organization. |
+| `org_public_id` | Public ID of the Datadog organization. |
+| `collection_bucket_name` | S3 bucket where the Forwarder saves failed deliveries. |
+| `byoc_logs_db_password` | Password of the BYOC Logs database. Sensitive. |
+| `byoc_logs_ingress_endpoint` | DNS name of the BYOC Logs Ingress ALB. |
+| `byoc_logs_indexer_endpoint` | Internal Kubernetes service endpoint of the BYOC Logs indexer. |
+
 # Terraform Implementation Details
 
 Why the configuration is shaped the way it is, file by file. There is a section for each file that needs one; a file without a section, such as `outputs.tf`, keeps only section headers and short notes in its code.
