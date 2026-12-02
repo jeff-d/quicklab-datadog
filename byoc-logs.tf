@@ -79,7 +79,7 @@ resource "helm_release" "byoc_logs" {
   upgrade_install  = true
   namespace        = local.byoc_logs.namespace
   create_namespace = true
-  timeout          = 600 #* create time: ~8 minutes
+  timeout          = 600 # create time: ~8 minutes
   atomic           = true
   wait_for_jobs    = true
 
