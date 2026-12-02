@@ -156,6 +156,39 @@ run "rejects_negative_byoc_logs_retention" {
   expect_failures = [var.byoc_logs_retention]
 }
 
+## The secrets the caller reads by name
+#
+# The caller's collector configuration reads two secrets from Secrets Manager by name and
+# assembles both names itself, as <prefix>-<uid>-datadog-api-key-agent-installation and
+# <prefix>-<uid>-byoc-logs-ingress-endpoint. Nothing in this repository reads either, and
+# the caller's gateway tasks may read only secrets named <prefix>-<uid>-*, so renaming one
+# would pass every other test and fail only when a collector starts.
+
+run "names_the_ingress_endpoint_secret_the_way_the_caller_does" {
+  command = plan
+
+  variables {
+    cluster_enabled  = true
+    cluster_name     = "quicklab-ab12-cluster"
+    enable_byoc_logs = true
+    vpc_id           = "vpc-0123456789abcdef0"
+  }
+
+  assert {
+    condition     = aws_secretsmanager_secret.byoc_logs_ingress_endpoint[0].name == "quicklab-ab12-byoc-logs-ingress-endpoint"
+    error_message = "The ingress endpoint secret should be named <prefix>-<uid>-byoc-logs-ingress-endpoint, the name the caller's collector configuration reads, got: ${aws_secretsmanager_secret.byoc_logs_ingress_endpoint[0].name}"
+  }
+}
+
+run "names_the_collectors_api_key_secret_the_way_the_caller_does" {
+  command = plan
+
+  assert {
+    condition     = module.datadog_secrets["api-key-agent-installation"].secret_name == "quicklab-ab12-datadog-api-key-agent-installation"
+    error_message = "The agent-installation API key secret should be named <prefix>-<uid>-datadog-api-key-agent-installation, the name the caller's collector configuration reads, got: ${module.datadog_secrets["api-key-agent-installation"].secret_name}"
+  }
+}
+
 ## Required and optional inputs
 #
 # datadog_site is the module's only required input. Everything else has a default, and

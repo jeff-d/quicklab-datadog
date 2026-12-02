@@ -166,6 +166,15 @@ The load balancer controller creates the ALB asynchronously after `helm_release.
 
 BYOC Logs reaches S3 through `aws_eks_pod_identity_association.byoc_logs`, not through IRSA, so the chart's `serviceAccount.eksRoleName` is left unset and the values template doesn't carry it.
 
+### Two secrets are an interface for the caller
+
+QuickLab's OpenTelemetry collectors read two of the module's secrets by name, not through Terraform values, and the module itself never reads either of them:
+
+- `<prefix>-<uid>-datadog-api-key-agent-installation` holds the `agent-installation` API key (`module.datadog_secrets["api-key-agent-installation"]`). The Agent install uses the key directly, so only the collectors read it from Secrets Manager, for their `dd-api-key` header.
+- `<prefix>-<uid>-byoc-logs-ingress-endpoint` (`aws_secretsmanager_secret.byoc_logs_ingress_endpoint`) holds the DNS name of the BYOC Logs load balancer as a bare host name: no scheme, port or path. The collector configuration builds `http://${secretsmanager:<name>}/v1/logs`. The install association for the server Agent only orders itself after this secret and reads the load balancer directly.
+
+A collector resolves `${secretsmanager:<name>}` when it starts, so the caller writes only a name, built from `prefix` and `uid`, into its configuration at plan time, long before the load balancer exists, and neither the collectors nor their configuration depend on BYOC Logs having been applied. The cost is a contract spread over two repositories: the module and the caller each assemble the names by hand, the caller assumes the format of the endpoint, and the caller's gateway tasks may read only secrets named `<prefix>-<uid>-*`, so both names must keep that prefix. `tests/contract.tftest.hcl` pins both names, so a rename here fails a test instead of a lab. The recovery window is zero for both secrets, for the reason given under "Secrets Manager recovery windows are zeroed".
+
 ## cloudtrail.tf
 
 ### Bucket retention
