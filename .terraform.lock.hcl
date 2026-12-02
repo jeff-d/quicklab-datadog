@@ -3,7 +3,7 @@
 
 provider "registry.terraform.io/datadog/datadog" {
   version     = "4.15.0"
-  constraints = "~> 4.15.0"
+  constraints = ">= 4.15.0"
   hashes = [
     "h1:MUhMyIS+G3cWxAeHpP8TiFoVwuc1MAqabdQrg7FZ6LE=",
     "zh:034cc499dfb5b354b85181f163169f629797b7e0bee369317c8ec95011fd8c06",
@@ -49,7 +49,7 @@ provider "registry.terraform.io/hashicorp/aws" {
 
 provider "registry.terraform.io/hashicorp/helm" {
   version     = "3.1.2"
-  constraints = "~> 3.1.0"
+  constraints = ">= 3.1.0"
   hashes = [
     "h1:om+/PuZW1dhW+8Sti5oAte6kE147KI5vA5ifxl7x9C8=",
     "zh:1086b24b20d94afc331eb38c52b70848899fd0efaed46d9f4646180b96e9dffd",
@@ -69,7 +69,7 @@ provider "registry.terraform.io/hashicorp/helm" {
 
 provider "registry.terraform.io/hashicorp/http" {
   version     = "3.6.1"
-  constraints = "~> 3.0"
+  constraints = ">= 3.0.0"
   hashes = [
     "h1:uEqqVV3ui6Zr0k/lqyjvHM0Lg267qMMji+ux7wPfJXI=",
     "zh:091d5009e05b7583d1883505d31ea354dbbd2ab6bcc1f9866e3fc40f708f74b2",
@@ -89,7 +89,8 @@ provider "registry.terraform.io/hashicorp/http" {
 }
 
 provider "registry.terraform.io/hashicorp/local" {
-  version = "2.9.0"
+  version     = "2.9.0"
+  constraints = ">= 2.5.0"
   hashes = [
     "h1:m24fjcInWvTVZ1XSo2MaNuKPe+X/gfG8SIi09rA7a7M=",
     "zh:0baa4566cf77f1ff52f4293d1c8536202dd23edc197c3196413a28343c3ac3a0",

@@ -39,7 +39,7 @@ module "datadog" {
 
 ## Prerequisites
 
-- Terraform 1.12 or later, and the `aws`, `datadog`, `helm`, `http`, `local` and `random` providers at the versions in `provider.tf`. The caller configures the `aws` and `datadog` providers; the `datadog` provider needs an API key and an application key (see `provider.tf` below).
+- Terraform 1.12 or later and the `aws` (6.28 or later), `datadog` (4.15), `helm` (3.1), `http` (3.0), `local` (2.5) and `random` (3.7) providers; the `provider.tf` section below says where the floors come from. The caller configures the `aws` and `datadog` providers; the `datadog` provider needs an API key and an application key (see `provider.tf` below).
 - On the machine that runs Terraform: `bash`, the `aws` CLI signed in to the lab's account, `kubectl` with the cluster's kubeconfig at `~/.kube/<cluster_name>`, `jq` and `curl`. The module's `local-exec` provisioners run them.
 
 ## Inputs
@@ -310,6 +310,10 @@ Both the Datadog AWS integration and the Cloud Cost Management config validate t
 Every provisioner here that needs `-o pipefail` is pinned to bash (this one, `datadog_ccm_config_ready`, `byoc_logs_alb_exists` and the Agent manifest apply): `local-exec` defaults to `/bin/sh`, which is dash on Debian-family runners such as GitHub's `ubuntu-latest` and has no `-o pipefail`.
 
 ## provider.tf
+
+### The provider floors come from the dependencies
+
+The `aws` minimum, 6.28, is the highest lower bound among this module's dependencies: `terraform-aws-modules/secrets-manager` 2.1 requires 6.28, the Forwarder module 6.21 and the RDS module 5.92 (`terraform providers` lists them). `random` 3.7 comes from the secrets module as well; the other floors are the oldest versions the module's own resources need. Terraform 1.12 is the oldest version the suite is verified on: the dependencies need only 1.11 (secrets) and 1.9 (Forwarder). When a dependency raises a requirement, raise the floor in `provider.tf` and refresh the `constraints` lines in `.terraform.lock.hcl` in the same change, so that the lock file, `provider.tf` and this section agree.
 
 ### The Helm provider is declared but not configured
 
