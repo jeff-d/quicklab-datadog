@@ -77,7 +77,7 @@ resource "helm_release" "byoc_logs" {
   local_file.byoc_logs_values, terraform_data.byoc_logs_deregister]
 
   name       = local.byoc_logs.helm_release
-  repository = "https://helm.datadoghq.com/" # https://artifacthub.io/packages/helm/datadog/
+  repository = "https://helm.datadoghq.com/" # https://artifacthub.io/packages/helm/datadog/cloudprem
   chart      = "cloudprem"
   version    = local.byoc_logs_chart_version
 

@@ -89,7 +89,7 @@ resource "helm_release" "datadog_operator" {
   depends_on = [var.kubeconfig_ready]
 
   name       = local.datadog_operator_helm_release_name
-  repository = "https://helm.datadoghq.com/" # https://artifacthub.io/packages/helm/datadog/
+  repository = "https://helm.datadoghq.com/" # https://artifacthub.io/packages/helm/datadog/datadog-operator
   chart      = "datadog-operator"
   version    = local.datadog_operator_helm_chart_version
 
