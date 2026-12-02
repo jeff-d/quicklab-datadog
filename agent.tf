@@ -9,8 +9,8 @@ resource "aws_ssm_association" "server_install" {
   association_name = "datadog-agent-installation-${each.value}_${var.prefix}-${var.uid}"
   parameters = merge(
     {
-      action = "InstallOrUpgrade"                                        #! no default action specified for Windows document
-      apikey = try(datadog_api_key.this["agent-installation"].key, null) #! secret leaks in: SSM State Manager -> Association ID -> Parameters
+      action = "InstallOrUpgrade"                                        # no default action specified for Windows document
+      apikey = try(datadog_api_key.this["agent-installation"].key, null) # secret leaks in: SSM State Manager -> Association ID -> Parameters
       site   = var.datadog_site
       # hostname = null                             
       tags = join(",", [for k, v in local.datadog_tags : "${k}:${v}" if v != null]) # a comma-separated string of key:value pairs
@@ -96,7 +96,7 @@ resource "aws_ssm_association" "datadog_agent_log_permissions" {
 }
 
 # enable Workflows to work with the Datadog API
-#! no Datadog Action Connection resource exists in datadog terraform provider 3.83.0
+# workaround: the Actions catalog has no Fleet Automation actions, so the workflow calls the API through an HTTP request
 resource "datadog_action_connection" "http" {
   name = "${var.prefix}-${var.uid}-actions-${local.module}-http"
 
@@ -135,7 +135,7 @@ resource "datadog_action_connection" "http" {
     }
   }
 
-  lifecycle { ignore_changes = [http] } #! suppresses supurious plan diff, but prevents detection of actual token change (must ignore whole http object due to lack of support for splat or index expressions)
+  lifecycle { ignore_changes = [http] } # suppresses supurious plan diff, but prevents detection of actual token change (must ignore whole http object due to lack of support for splat or index expressions)
 }
 
 # Workflow creates Fleet Automation configuration deployment
@@ -181,7 +181,7 @@ resource "datadog_workflow_automation" "agent_config" {
         {
           actionId        = "com.datadoghq.http.request"
           connectionLabel = datadog_action_connection.http.name
-          name            = "Create_Fleet_Automation_Deployment" #! "name Enable Logs via Fleet Automation is invalid. Name cannot be empty, must be unique, and can only contain alphanumeric characters and underscores. It cannot start with a number."
+          name            = "Create_Fleet_Automation_Deployment" # step names: unique, alphanumerics and underscores, no leading digit
           parameters = [
             {
               name = "body"
@@ -200,7 +200,6 @@ resource "datadog_workflow_automation" "agent_config" {
                           }
                           logs_enabled = true
                           logs_config = {
-                            # logs_dd_url                  = try("https://${data.aws_lb.byoc_logs_ingress[0].dns_name}", null) #! (August, 2026) setting logs_dd_url is not supported in fleet automation: https://github.com/DataDog/dd-source/blob/84e3366b38b818ff147c662af5e59e09bb35f550/domains/remote-config/shared/libs/config-validator/schemas/INSTALLER_CONFIG/datadog.json#L616
                             file_wildcard_selection_mode = "by_modification_time"
                           }
                         }
@@ -276,7 +275,7 @@ resource "datadog_monitor" "new_datadog_agent" {
   priority         = "5" # (string) Integer from 1 (high) to 5 (low)
   new_host_delay   = 0
   new_group_delay  = 0
-  evaluation_delay = 0 #? necessary for audit alerts? 
+  evaluation_delay = 0
   include_tags     = true
   query            = <<EOT
             audits("@evt.name:\"Datadog Agent\" @metadata.event_name:\"Agent Installed\" @action:created status:info !@metadata.agent_metadata.install_method_tool:datadog-operator").rollup("count").by("@metadata.host_metadata.hostname").last("1m") > 0 
