@@ -40,11 +40,11 @@ module "datadog_forwarder" {
   # Advanced
   #
   # tag 'enrichment' is done by the Datadog backend by default for S3 and Cloudwatch
-  # tag colisions can occur if AWS tags on the bucket or log group exist for Datadog reserved tag keys (e.g. service, env, host, team)  
+  # tag collisions can occur if AWS tags on the bucket or log group exist for Datadog reserved tag keys (e.g. service, env, host, team)  
   # dd_enrich_s3_tags = false 
   dd_enrich_cloudwatch_tags = true
 
-  # tag 'fetching' is done by the Forwarder during transmission (increasaes Forwarder overhead)
+  # tag 'fetching' is done by the Forwarder during transmission (increases Forwarder overhead)
   # tags_cache_ttl_seconds = 60 # (integer) default: 300
   # dd_fetch_lambda_tags         = false
   dd_fetch_step_functions_tags = true

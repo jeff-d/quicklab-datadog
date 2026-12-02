@@ -135,7 +135,7 @@ resource "datadog_action_connection" "http" {
     }
   }
 
-  lifecycle { ignore_changes = [http] } # suppresses supurious plan diff, but prevents detection of actual token change (must ignore whole http object due to lack of support for splat or index expressions)
+  lifecycle { ignore_changes = [http] } # suppresses spurious plan diff, but prevents detection of actual token change (must ignore whole http object due to lack of support for splat or index expressions)
 }
 
 # Workflow creates Fleet Automation configuration deployment
