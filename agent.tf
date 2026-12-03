@@ -174,11 +174,10 @@ resource "datadog_workflow_automation" "agent_config" {
             description = "the id of this quicklab"
           },
           {
-            name         = "datadog_agent_hostname"
-            label        = "Datadog agent hostname"
-            type         = "STRING"
-            description  = "the hostname identified by the Datadog agent"
-            defaultValue = "default-value"
+            name        = "datadog_agent_hostname"
+            label       = "Datadog agent hostname"
+            type        = "STRING"
+            description = "the hostname identified by the Datadog agent"
           }
         ]
       }

@@ -189,6 +189,33 @@ run "names_the_collectors_api_key_secret_the_way_the_caller_does" {
   }
 }
 
+## The config workflow's hostname input
+#
+# The monitor triggers the workflow with the new Agent's hostname, and the Fleet
+# Automation deployment targets that host. The input has no default so a trigger that
+# omits it fails instead of deploying to a placeholder host name that matches nothing.
+
+run "the_config_workflow_requires_the_agent_hostname" {
+  command = apply
+
+  plan_options {
+    target = [datadog_workflow_automation.agent_config]
+  }
+
+  variables {
+    create_server = true
+    server_os     = ["linux"]
+  }
+
+  assert {
+    condition = length([
+      for p in jsondecode(datadog_workflow_automation.agent_config[0].spec_json).inputSchema.parameters :
+      p if p.name == "datadog_agent_hostname" && !contains(keys(p), "defaultValue")
+    ]) == 1
+    error_message = "The workflow's datadog_agent_hostname input should exist and have no defaultValue."
+  }
+}
+
 ## Required and optional inputs
 #
 # datadog_site is the module's only required input. Everything else has a default, and
