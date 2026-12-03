@@ -36,12 +36,10 @@ data "aws_subnets" "private" {
 
 locals {
   byoc_logs = {
-    namespace         = "dd"
-    helm_release      = "cloudprem"
-    cluster_id        = "${var.prefix}-${var.uid}-byoc-logs-${data.aws_partition.current.partition}-${data.aws_region.current.region}"
-    fullname_override = ""
-    name_override     = ""
-    internal_lb_name  = "${var.prefix}-${var.uid}-${local.module}-byoc-logs" # limit 32 characters
+    namespace        = "dd"
+    helm_release     = "cloudprem"
+    cluster_id       = "${var.prefix}-${var.uid}-byoc-logs-${data.aws_partition.current.partition}-${data.aws_region.current.region}"
+    internal_lb_name = "${var.prefix}-${var.uid}-${local.module}-byoc-logs" # limit 32 characters
   }
   byoc_logs_indexer_url = "http://${local.byoc_logs.helm_release}-indexer.${local.byoc_logs.namespace}.svc.cluster.local:7280"
   byoc_logs_chart_version = local.quicklab_cluster_enabled && var.enable_byoc_logs ? [
@@ -59,8 +57,6 @@ resource "local_file" "byoc_logs_values" {
       INDEX_RETENTION      = var.byoc_logs_retention
       AWS_ACCOUNT_ID       = data.aws_caller_identity.current.account_id
       CLUSTER_ID           = local.byoc_logs.cluster_id
-      FULLNAME_OVERRIDE    = local.byoc_logs.fullname_override
-      NAME_OVERRIDE        = local.byoc_logs.name_override
       SERVICE_ACCOUNT_NAME = "${var.prefix}-${var.uid}-${local.module}-byoc-logs"
       S3_BUCKET_ID         = aws_s3_bucket.byoc_logs[0].id
       INTERNAL_LB_NAME     = local.byoc_logs.internal_lb_name
