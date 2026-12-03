@@ -228,7 +228,7 @@ resource "datadog_integration_aws_account" "datadog_integration" {
   logs_config {
 
     lambda_forwarder {
-      lambdas = [try(module.datadog_forwarder.datadog_forwarder_arn, null)]                                                                                            # one function per region
+      lambdas = [module.datadog_forwarder.datadog_forwarder_arn]                                                                                                       # one function per region
       sources = [for source in var.autosubscribe_log_sources : source if contains(data.datadog_integration_aws_available_logs_services.all.aws_logs_services, source)] # allowed values in data.datadog_integration_aws_available_logs_services
 
       log_source_config {
