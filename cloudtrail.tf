@@ -20,7 +20,7 @@ resource "aws_cloudtrail" "this" {
   is_organization_trail         = false
   insight_selector { insight_type = "ApiCallRateInsight" }
   insight_selector { insight_type = "ApiErrorRateInsight" }
-  tags = merge(local.cloud_resource_tags, { Name = "${var.prefix}-${var.uid}-trail" })
+  tags = merge(var.cloud_resource_tags, { Name = "${var.prefix}-${var.uid}-trail" })
 }
 
 # Bucket - store the logs
@@ -28,7 +28,7 @@ resource "aws_s3_bucket" "trail" {
   count         = local.create_cloudtrail ? 1 : 0
   bucket_prefix = "${var.prefix}-${var.uid}-cloudtrail-${data.aws_region.current.region}-"
   force_destroy = true
-  tags = merge(local.cloud_resource_tags,
+  tags = merge(var.cloud_resource_tags,
     {
       Name    = "${var.prefix}-${var.uid}-cloudtrail"
       service = "cloudtrail"
@@ -136,7 +136,7 @@ resource "aws_iam_policy" "datadog_cloudtrail_policy" {
   name   = "${var.prefix}-${var.uid}-${local.module}-cloudtrail-policy"
   path   = "/"
   policy = data.aws_iam_policy_document.datadog_cloudtrail_policy[0].json
-  tags   = local.cloud_resource_tags
+  tags   = var.cloud_resource_tags
 }
 
 resource "aws_iam_role_policy_attachment" "datadog_cloudtrail_policy" {

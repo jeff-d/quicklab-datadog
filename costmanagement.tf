@@ -94,7 +94,7 @@ locals {
 resource "aws_s3_bucket" "cur" {
   bucket_prefix = "${var.prefix}-${var.uid}-cur-${data.aws_region.current.region}-"
   force_destroy = true
-  tags = merge(local.cloud_resource_tags,
+  tags = merge(var.cloud_resource_tags,
     {
       Name = "${var.prefix}-${var.uid}-cost-reporting"
     }
@@ -210,7 +210,7 @@ resource "aws_bcmdataexports_export" "datadog_cur" {
   }
 
   depends_on = [aws_s3_bucket.cur, aws_s3_bucket_policy.cur, aws_s3_bucket_public_access_block.cur, aws_s3_bucket_ownership_controls.cur]
-  tags = merge(local.cloud_resource_tags,
+  tags = merge(var.cloud_resource_tags,
     {
       Name = "${var.prefix}-${var.uid}-${local.module}-costreport"
     }

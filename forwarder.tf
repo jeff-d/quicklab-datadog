@@ -7,7 +7,7 @@
 module "datadog_forwarder" {
   source  = "DataDog/log-lambda-forwarder-datadog/aws"
   version = "~> 1.0"
-  tags    = local.cloud_resource_tags # tag the AWS resources this module creates
+  tags    = var.cloud_resource_tags # tag the AWS resources this module creates
 
   # Parameters reference: https://docs.datadoghq.com/logs/guide/forwarder/?tab=manual#parameters
 

@@ -79,7 +79,7 @@ resource "aws_iam_policy" "datadog_aws_integration" {
   name   = "${var.prefix}-${var.uid}-DatadogAWSIntegrationPolicy-${count.index + 1}"
   policy = data.aws_iam_policy_document.datadog_aws_integration[count.index].json
 
-  tags = local.cloud_resource_tags
+  tags = var.cloud_resource_tags
 }
 
 resource "aws_iam_role" "datadog_aws_integration" {
@@ -88,7 +88,7 @@ resource "aws_iam_role" "datadog_aws_integration" {
   description        = "Role for Datadog AWS Integration"
   assume_role_policy = data.aws_iam_policy_document.datadog_aws_integration_assume_role.json
 
-  tags = local.cloud_resource_tags
+  tags = var.cloud_resource_tags
 }
 
 resource "aws_iam_role_policy_attachment" "datadog_aws_integration" {
@@ -114,7 +114,7 @@ resource "aws_iam_policy" "datadog_actions" {
   # enables actions connection to read Datadog API & App keys in AWS Secrets Manager
   name   = "${var.prefix}-${var.uid}-${local.module}-actions-policy"
   policy = data.aws_iam_policy_document.datadog_secrets.json
-  tags   = local.cloud_resource_tags
+  tags   = var.cloud_resource_tags
 }
 
 data "aws_iam_policy_document" "datadog_secrets" {

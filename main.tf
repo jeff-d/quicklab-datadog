@@ -12,9 +12,8 @@ data "aws_caller_identity" "current" {}
 data "aws_region" "current" {}
 
 locals {
-  module              = "datadog"
-  cloud_resource_tags = merge(var.cloud_resource_tags, {})
-  datadog_tags        = merge(var.datadog_tags, { "quicklab-id" = var.uid })
+  module       = "datadog"
+  datadog_tags = merge(var.datadog_tags, { "quicklab-id" = var.uid })
 
   quicklab_cluster_enabled = var.cluster_enabled # the caller's flag, not derived from cluster_name
 

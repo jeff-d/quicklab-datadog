@@ -220,7 +220,7 @@ module "byoc_logs_db" {
   skip_final_snapshot     = true
   deletion_protection     = false
 
-  tags = merge(local.cloud_resource_tags, {})
+  tags = var.cloud_resource_tags
 }
 
 resource "random_password" "byoc_logs_db" {
@@ -258,7 +258,7 @@ resource "aws_s3_bucket" "byoc_logs" {
   bucket        = "${var.prefix}-${var.uid}-${local.module}-byoc-logs-${data.aws_region.current.region}"
   force_destroy = true
 
-  tags = merge(local.cloud_resource_tags,
+  tags = merge(var.cloud_resource_tags,
     {
       Name    = "${var.prefix}-${var.uid}-byoc-logs"
       service = "byoc-logs"
@@ -323,7 +323,7 @@ resource "aws_iam_policy" "byoc_logs" {
     ]
   })
 
-  tags = merge(local.cloud_resource_tags, {})
+  tags = var.cloud_resource_tags
 }
 
 resource "aws_iam_role" "byoc_logs_pod_identity" {
@@ -347,7 +347,7 @@ resource "aws_iam_role" "byoc_logs_pod_identity" {
     ]
   })
 
-  tags = merge(local.cloud_resource_tags, {})
+  tags = var.cloud_resource_tags
 }
 
 resource "aws_iam_role_policy_attachment" "byoc_logs" {
@@ -365,7 +365,7 @@ resource "aws_eks_pod_identity_association" "byoc_logs" {
   service_account = "${var.prefix}-${var.uid}-${local.module}-byoc-logs"
   role_arn        = aws_iam_role.byoc_logs_pod_identity[0].arn
 
-  tags = merge(local.cloud_resource_tags, {})
+  tags = var.cloud_resource_tags
 }
 
 resource "terraform_data" "byoc_logs_alb_exists" {
