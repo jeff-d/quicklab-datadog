@@ -130,7 +130,7 @@ locals {
 
   # ReadOnlyAccess contains additional permissions required for Extended Resource Collection on additional Datadog Products
   # https://docs.datadoghq.com/integrations/amazon-web-services/#resource-types-and-permissions
-  aws_managed_policies = ["SecurityAudit"] #? "ReadOnlyAccess" #? "ViewOnlyAccess" #? "SecretsManagerReadWrite"
+  aws_managed_policies = ["ReadOnlyAccess", "SecurityAudit"]
 
 
   taggable_namespaces = ["AWS/ApplicationELB", "AWS/ELB", "AWS/EC2", "AWS/Lambda", "AWS/AmazonMQ", "AWS/Kafka", "AWS/NetworkELB", "AWS/RDS", "AWS/SQS", "AWS/States"]
