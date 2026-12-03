@@ -40,12 +40,13 @@ jobs:
       - name: REUSE Lint
         uses: fsfe/reuse-action@v6
 
-      # Pinned to the version the suite is verified against; the module itself only
-      # requires >= 1.12 (minimums only), and the calling root module sets the upper bound.
+      # Pinned to the declared floor (required_version >= 1.12), so a feature newer than
+      # the floor fails here instead of in a caller's pipeline. integration.yaml uses the
+      # same pin; change them together.
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v4.0.1
         with:
-          terraform_version: "1.16.6"
+          terraform_version: "1.12.0"
           terraform_wrapper: false
 
       # Recursive so it covers tests/ and its mock fixtures as well as the root. Hidden
@@ -73,7 +74,7 @@ jobs:
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v4.0.1
         with:
-          terraform_version: "1.16.6"
+          terraform_version: "1.12.0"
           terraform_wrapper: false
 
       - name: Terraform Init

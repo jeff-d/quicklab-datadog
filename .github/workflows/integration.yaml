@@ -62,10 +62,11 @@ jobs:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ secrets.AWS_REGION }}
 
+      # Same pin as test.yaml (the declared floor, required_version >= 1.12); change them together.
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v4.0.1
         with:
-          terraform_version: "1.16.6"
+          terraform_version: "1.12.0"
           terraform_wrapper: false
 
       - name: Terraform Init
