@@ -69,8 +69,6 @@ resource "aws_ssm_association" "datadog_agent_byoc_logs" {
       "sudo systemctl restart datadog-agent"
     ])
   }
-
-  depends_on = [aws_secretsmanager_secret_version.byoc_logs_ingress_endpoint]
 }
 
 # grants the Agent the host permissions Fleet Automation can't set; see readme.md "Terraform Implementation Details / agent.tf"
