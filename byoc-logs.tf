@@ -231,7 +231,7 @@ module "byoc_logs_security_group" {
   version = "~> 5.3.1"
 
   name        = "${var.prefix}-${var.uid}-${local.module}-byoc-logs-db-sg"
-  description = "Complete PostgreSQL example security group"
+  description = "PostgreSQL access to the BYOC Logs metastore from within the VPC"
   vpc_id      = var.vpc_id
 
   # ingress
