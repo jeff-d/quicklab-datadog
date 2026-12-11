@@ -285,7 +285,7 @@ resource "datadog_monitor" "new_datadog_agent" {
           EOT
 
   # wrapping message in monitor variables prevents additional workflow trigger on Monitor recovery
-  message = "{{#is_alert}} Let's fire @workflow-manage-datadog-agent-config(this_quicklab_id=\"${var.uid}\",datadog_agent_hostname=\"{{[@metadata.host_metadata.hostname].name}}\") {{/is_alert}}"
+  message = "{{#is_alert}} A new Agent was installed on {{[@metadata.host_metadata.hostname].name}}; running the config workflow @workflow-manage-datadog-agent-config(this_quicklab_id=\"${var.uid}\",datadog_agent_hostname=\"{{[@metadata.host_metadata.hostname].name}}\") {{/is_alert}}"
 
   monitor_thresholds { critical = 0 }
 
