@@ -65,7 +65,7 @@ resource "aws_ssm_association" "datadog_agent_byoc_logs" {
       "for i in $(seq 60); do systemctl cat datadog-agent >/dev/null 2>&1 && break; sleep 10; done",
       "sudo touch /etc/datadog-agent/environment",
       "sudo sed -i '/^DD_LOGS_CONFIG_/d' /etc/datadog-agent/environment",
-      "printf 'DD_LOGS_CONFIG_LOGS_DD_URL=http://${data.aws_lb.byoc_logs_ingress[0].dns_name}:80\\nDD_LOGS_CONFIG_FORCE_USE_HTTP=true\\nDD_LOGS_CONFIG_EXPECTED_TAGS_DURATION=87600h\\n' | sudo tee -a /etc/datadog-agent/environment",
+      "printf 'DD_LOGS_CONFIG_LOGS_DD_URL=http://${data.aws_lb.byoc_logs_ingress[0].dns_name}:80\\nDD_LOGS_CONFIG_FORCE_USE_HTTP=true\\nDD_LOGS_CONFIG_EXPECTED_TAGS_DURATION=8760h\\n' | sudo tee -a /etc/datadog-agent/environment",
       "sudo systemctl restart datadog-agent"
     ])
   }
