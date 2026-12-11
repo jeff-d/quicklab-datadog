@@ -5,12 +5,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 # The apply/destroy suite, tests/integration-*.tftest.hcl, against a real AWS account and
-# a real Datadog org.
-#
-# Separate from test.yaml for three reasons: it needs secrets, so it cannot run on a
-# fork's pull request; it needs id-token: write, which is worth confining to the one
-# workflow that uses it; and it costs real minutes and real resources, so it runs on
-# merge or on request rather than on every commit.
+# a real Datadog org; see readme.md "Terraform Implementation Details / .github/workflows / Two
+# workflows".
 
 name: integration
 
@@ -20,11 +16,8 @@ on:
       - main
   workflow_dispatch:
 
-# Not keyed on the ref, and explicitly not cancelling. This suite creates a live AWS
-# account integration and a Cost and Usage Report export in a shared sandbox account, so
-# two runs must never overlap, and a cancelled run would leak whatever it had created
-# before its destroy step. Both differ from test.yaml, where runs are independent and
-# safe to cancel.
+# One run at a time and never cancelled; see readme.md "Terraform Implementation Details /
+# .github/workflows / The integration suite runs one at a time and is never cancelled".
 concurrency:
   group: ${{ github.workflow }}
   cancel-in-progress: false
@@ -44,10 +37,8 @@ jobs:
       # https://registry.terraform.io/providers/hashicorp/aws/latest/docs#custom-user-agent-information
       TF_APPEND_USER_AGENT: "GitHubActions/${{ github.repository }}/${{ github.workflow }}/${{ github.job }}"
 
-      # The test file declares empty provider blocks and lets both providers read their
-      # configuration from here, so no credential is ever written into a .tftest.hcl.
-      # DD_HOST is the API base URL and has to agree with the datadog_site the suite
-      # pins, which is datadoghq.com.
+      # Both providers read their configuration from here; the test file declares empty provider blocks.
+      # DD_HOST is the API base URL and has to agree with the suite's datadog_site, datadoghq.com.
       DD_API_KEY: ${{ secrets.DATADOG_API_KEY }}
       DD_APP_KEY: ${{ secrets.DATADOG_APP_KEY }}
       DD_HOST: https://api.datadoghq.com
@@ -72,11 +63,8 @@ jobs:
       - name: Terraform Init
         run: terraform init -backend=false
 
-      # Globbed for the same reason test.yaml globs: a second integration file should not
-      # need a workflow edit. The two globs are complements, so every file in tests/ is
-      # claimed by exactly one of the two suites.
-      #
-      # terraform test destroys what it created, including after a failed run, so there
-      # is no separate cleanup step the way there is in a plan/apply/destroy workflow.
+      # Globbed, so a new integration file needs no workflow edit. terraform test destroys what it
+      # created, even after a failed run. See readme.md "Terraform Implementation Details /
+      # .github/workflows / The test filters are globbed".
       - name: Terraform Test
         run: terraform test -no-color -verbose $(ls tests/integration-*.tftest.hcl | sed 's|^|-filter=|')

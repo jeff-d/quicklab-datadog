@@ -448,3 +448,29 @@ The original `server_os` condition, `can(contains([...], var.server_os))`, was v
 `tests/integration-basic.tftest.hcl` is a real apply and destroy against a sandbox AWS account and a real Datadog org, and it is the reason the suite exists: every mocked test proves the configuration is internally consistent, only a real apply proves AWS and Datadog accept it. Providers read their configuration from the environment, so no credential appears in the file: `AWS_REGION` and either `AWS_PROFILE` or the standard `AWS_*` keys for AWS, and `DD_API_KEY`, `DD_APP_KEY` and `DD_HOST` for Datadog. `DD_HOST` is the API base URL and has to agree with the `datadog_site` the suite pins, `datadoghq.com`. Run it locally with `terraform test -filter=tests/integration-basic.tftest.hcl`.
 
 The runs are ordered on purpose. The live-API check goes first because it needs no infrastructure, only the API, and it is the assertion most likely to fail for reasons outside this repository. The apply follows; naming `cloudtrail` as a log source there creates a real trail, the one resource whose creation depends on an input, and the chunking arithmetic runs against the live permission list, where it is subject to Datadog adding permissions over time (the unit test proves the algorithm on synthetic input, this proves it on the input that ships). A second apply with no input change must then be a no-op, the cheapest way to catch a resource that reports drift on every run, which is invisible in a single apply and turns every later plan in a consuming repository into noise.
+
+## .github/workflows
+
+### Two workflows
+
+`test.yaml` runs without credentials: `terraform validate` and the plan-mode test suite, with every provider that would reach a network mocked, which is what lets it run on every commit. The apply and destroy suite lives in `integration.yaml`, separate for three reasons: it needs secrets; it needs `id-token: write`, which is worth confining to the one workflow that uses it; and it costs real minutes and real resources, so it runs on merge or on request rather than on every commit.
+
+### The integration suite runs one at a time and is never cancelled
+
+Its concurrency group isn't keyed on the ref, and `cancel-in-progress` is false. The suite creates a live AWS account integration and a Cost and Usage Report export in a shared sandbox account, so two runs must never overlap, and a cancelled run would leak whatever it had created before its destroy step. Both differ from `test.yaml`, whose runs are independent and safe to cancel.
+
+### test.yaml runs on every push and on pull requests from forks
+
+A same-repository pull request already got a push event for the same commit, so testing it again would run the suite twice; a fork's push never reaches this repository, so the pull request is the only chance to test a fork's change. The condition matters only if the repository is forked, and it is harmless if nobody does.
+
+### Both workflows pin the declared Terraform minimum
+
+`test.yaml` and `integration.yaml` both run Terraform 1.12.0, the `required_version` floor, so a feature newer than the floor fails here instead of in a caller's pipeline. There is no version matrix. The two pins change together, and with `required_version` when the floor moves.
+
+### The test filters are globbed
+
+Both workflows build their `-filter` lists by globbing `tests/` (see "tests" above for the `integration-` prefix). The two globs are complements, so every file in `tests/` is claimed by exactly one suite and a new test file needs no workflow edit. `terraform test` destroys what it created, including after a failed run, so neither workflow has a separate cleanup step the way a plan, apply and destroy workflow does. It cannot remove what is recreated after the destroy: CloudWatch Logs re-creates a log group when late log delivery publishes to it, which once left a forwarder log group behind in the CI account.
+
+### Neither workflow writes a test report
+
+There is no `-junit-xml`: `terraform test` already names the failing run block and prints its assertion's `error_message`, and a report file is only worth producing if something consumes it, such as a reporter action that annotates the pull request.
