@@ -5,13 +5,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 # The basic build: the Datadog overlay with every QuickLab component switched off.
-# This is what a standalone consumer gets by supplying only the required inputs, so
-# these assertions are the module's minimum documented behavior.
 
-# Only the providers that would reach a network are mocked. local and random compute
-# locally and are used for real: mocking random is in fact not possible here, because
-# module.datadog_secrets uses ephemeral.random_password and Terraform's mocking
-# mechanism does not support ephemeral resource types.
+# Providers that reach a network are mocked; random and local run for real, because random can't
+# be mocked here.
+# See readme.md "Terraform Implementation Details / tests / The random and local providers are
+# used for real".
 mock_provider "aws" { source = "./tests/mocks/aws" }
 mock_provider "datadog" { source = "./tests/mocks/datadog" }
 mock_provider "helm" {}
@@ -21,9 +19,8 @@ variables {
   prefix = "quicklab"
   uid    = "ab12"
 
-  # Valid in both Datadog's published site list and the forwarder module's own
-  # allowlist, so no assertion here depends on the discrepancy between the two.
-  # See readme.md "Terraform Implementation Details / tests".
+  # Valid in both Datadog's site list and the forwarder module's allowlist; see readme.md
+  # "Terraform Implementation Details / tests / Tests pin datadog_site to datadoghq.com".
   datadog_site = "datadoghq.com"
 }
 
@@ -83,8 +80,6 @@ run "basic_build_creates_no_component_resources" {
   }
 }
 
-# The AWS integration and cost reporting are not gated on any component flag: they are
-# the overlay itself, and a basic build is expected to produce them.
 run "basic_build_creates_the_integration" {
   command = plan
 
@@ -99,9 +94,7 @@ run "basic_build_creates_the_integration" {
   }
 }
 
-# Name lengths are asserted against AWS's hard limits rather than eyeballed. These fail
-# only at apply otherwise, and prefix and uid are caller-supplied so the margin is not
-# obvious from reading the expressions.
+# Name lengths are asserted against AWS's hard limits rather than eyeballed.
 run "generated_names_fit_aws_limits" {
   command = plan
 

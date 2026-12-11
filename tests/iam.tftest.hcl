@@ -7,11 +7,6 @@
 # The permission-chunking arithmetic in aws-integration.tf, which splits the permission
 # list Datadog publishes across as many managed policies as it takes to stay under AWS's
 # 6144-byte limit.
-#
-# Worth isolating for two reasons. It fails only at apply, against a hard AWS limit, so
-# nothing catches an off-by-one until a real deploy. And its input grows whenever Datadog
-# adds a permission, so the module can cross the threshold with no change to this
-# repository at all.
 
 mock_provider "aws" { source = "./tests/mocks/aws" }
 mock_provider "datadog" { source = "./tests/mocks/datadog" }
@@ -24,16 +19,9 @@ variables {
   datadog_site = "datadoghq.com"
 }
 
-# Synthetic input rather than a snapshot of the live list, so the expected chunk count is
-# arithmetic that stays true rather than a fixture that goes stale. Each of the 208
-# entries is 54 characters, and the module budgets 3 more per entry for JSON quoting and
-# the separating comma, giving 11856 bytes against a 5900-byte target: three chunks of
-# 103, 104, and 1 permissions. Three matters more than two, because only a three-chunk
-# split exercises a middle chunk, which is bounded on both sides and is where an
-# off-by-one would hide.
-#
-# The list is spelled out because override_data values must be literals; Terraform
-# rejects function calls there, so it cannot be generated with a for expression.
+# Synthetic input: 208 entries of 54 characters give three chunks (103, 104 and 1 permissions);
+# see readme.md "Terraform Implementation Details / tests / The synthetic permission list is
+# spelled out on purpose".
 run "large_permission_sets_are_chunked_under_the_aws_limit" {
   command = plan
 

@@ -4,9 +4,7 @@
 # SPDX-FileCopyrightText: © 2025 Jeffrey M. Deininger <9385180+jeff-d@users.noreply.github.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-# The count/for_each gates, one run block per flag combination. Almost all of this
-# module's conditional surface hangs off two booleans, and the failure mode when a gate
-# is wrong is a plan-time error rather than a bad value, so plan-mode tests catch it.
+# The count/for_each gates, one run block per flag combination.
 
 mock_provider "aws" { source = "./tests/mocks/aws" }
 mock_provider "datadog" { source = "./tests/mocks/datadog" }
@@ -91,18 +89,14 @@ run "byoc_with_cluster_adds_byoc_logs" {
     error_message = "The BYOC Logs chart should be the newest stable entry in the Helm index, skipping prereleases, got: ${helm_release.byoc_logs[0].version}"
   }
 
-  # 32 characters is the AWS limit for an ALB name, and this one is assembled from
-  # caller-supplied prefix and uid, so the margin is not visible at the call site.
+  # 32 characters is the AWS limit for an ALB name.
   assert {
     condition     = length("${var.prefix}-${var.uid}-datadog-byoc-logs") <= 32
     error_message = "The BYOC Logs internal load balancer name exceeds the 32-character ALB limit."
   }
 }
 
-# BYOC without a cluster has nowhere to run, and the flags are independent inputs, so
-# nothing stops a caller setting it. This pins what actually happens today: the API key
-# is still minted, but no BYOC Logs infrastructure is. Asserting it makes the behavior a
-# decision rather than an accident, and makes any future change to it deliberate.
+# BYOC Logs without a cluster mints the API key and builds nothing; pinned so that stays deliberate.
 run "byoc_without_cluster_mints_key_but_builds_nothing" {
   command = plan
 
@@ -127,17 +121,12 @@ run "byoc_without_cluster_mints_key_but_builds_nothing" {
   }
 }
 
-# Regression test for the failure described in readme.md "Terraform Implementation Details /
-# variables.tf" under cluster_enabled. On a greenfield build cluster_name comes from a managed
-# resource attribute and is unknown until apply, so every gate has to read
-# var.cluster_enabled instead.
-#
-# Terraform test cannot supply a genuinely unknown value, so null stands in for one. The
-# proxy is faithful for the property under test -- if anyone re-derives a gate from the
-# name, as in `var.cluster_name != null`, the count drops to zero and this fails -- but
-# it diverges in one way, which is why BYOC Logs is deliberately left off here: a literal
-# null trips aws_eks_pod_identity_association's required-attribute check, where a
-# genuinely unknown value would plan cleanly.
+# Regression test for cluster_enabled (readme.md "Terraform Implementation Details /
+# variables.tf"): on a greenfield build cluster_name is unknown until apply,
+# so every gate reads var.cluster_enabled. null stands in for the unknown name, and BYOC Logs is
+# left off because a literal null trips
+# aws_eks_pod_identity_association; see readme.md "Terraform Implementation Details / tests / What
+# the mocked tests cannot see".
 run "greenfield_cluster_name_unknown_still_gates_on_the_flag" {
   command = plan
 
@@ -212,10 +201,8 @@ run "server_with_otelcol_skips_agent_installation" {
   }
 }
 
-# Tailing BYOC Logs's logs needs a server to run the Agent on and a BYOC Logs to tail,
-# and BYOC Logs in turn needs the cluster. This association reads the ingress ALB data
-# source, so its gate has to match that data source's gate exactly; the pair of runs
-# below is the regression test for them drifting apart.
+# The log-tailing association's gate must match its ingress data source's gate; the pair of runs
+# below pins them together.
 run "byoc_log_tailing_with_server_cluster_and_byoc" {
   command = plan
 
@@ -255,9 +242,9 @@ run "byoc_log_tailing_without_a_cluster" {
   }
 }
 
-# With the OpenTelemetry collector, QuickLab installs kube-stack on the cluster instead, so the
-# Operator, the DatadogAgent and the Operator's API key are left out. The application key stays:
-# BYOC Logs's deregistration reads it.
+# With the OpenTelemetry collector the Operator, the DatadogAgent and the Operator's API key are
+# left out; the application key stays
+# because BYOC Logs's deregistration reads it.
 run "cluster_with_otelcol_skips_the_operator" {
   command = plan
 

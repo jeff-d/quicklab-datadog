@@ -4,12 +4,9 @@
 # SPDX-FileCopyrightText: © 2025 Jeffrey M. Deininger <9385180+jeff-d@users.noreply.github.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-# One mock covers both http data sources in the graph, because mock_data keys on the
-# data source type rather than its address.
-#
-# The shape below is what the forwarder module requires: it calls jsondecode() on the
-# response and reads .latest and .mappings, with no try() around it, so a generated
-# random string fails the plan.
+# One mock covers both http data sources, because mock_data keys on the data source type.
+# The shape the forwarder module requires: it calls jsondecode() on the response and reads .latest
+# and .mappings, with no try().
 mock_data "http" {
   defaults = {
     status_code   = 200

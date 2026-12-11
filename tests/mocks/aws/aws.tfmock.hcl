@@ -4,9 +4,7 @@
 # SPDX-FileCopyrightText: © 2025 Jeffrey M. Deininger <9385180+jeff-d@users.noreply.github.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-# Pinned so resource names are deterministic. Account, region, and partition all feed
-# name expressions that the unit tests assert length limits against; left to the mock
-# provider's generated values those names would vary run to run.
+# Pinned so resource names are deterministic.
 
 mock_data "aws_caller_identity" {
   defaults = {
@@ -35,8 +33,7 @@ mock_data "aws_partition" {
   }
 }
 
-# BYOC Logs's security group module splits and validates this CIDR, so a generated
-# random string fails the plan rather than merely producing an odd value.
+# Must be a CIDR: the BYOC Logs security group module splits and validates it.
 mock_data "aws_vpc" {
   defaults = {
     id         = "vpc-0123456789abcdef0"
@@ -50,11 +47,8 @@ mock_data "aws_subnets" {
   }
 }
 
-# aws_iam_policy validates that its policy argument parses as a JSON object, so the
-# generated random string the mock would otherwise supply fails the plan outright.
-# Policy *content* is deliberately not asserted anywhere: the interesting logic is the
-# permission chunking, which tests/iam.tftest.hcl checks against local.permission_chunks
-# before it ever reaches a policy document.
+# Must be a JSON object: aws_iam_policy validates its policy argument.
+# Policy content is deliberately not asserted; tests/iam.tftest.hcl checks the chunking instead.
 mock_data "aws_iam_policy_document" {
   defaults = {
     json = "{\"Version\":\"2012-10-17\",\"Statement\":[]}"

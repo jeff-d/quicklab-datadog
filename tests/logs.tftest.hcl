@@ -4,10 +4,9 @@
 # SPDX-FileCopyrightText: © 2025 Jeffrey M. Deininger <9385180+jeff-d@users.noreply.github.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-# Log and metric collection, which is where this module's two silent-failure modes live:
-# autosubscribe_log_sources and local.include_metric_namespaces are both intersected
-# against a live Datadog data source, so an entry the API does not recognize is dropped
-# without any error. A caller only finds out when the telemetry never arrives.
+# Log and metric collection, where the module drops unrecognized entries silently; see readme.md
+# "Terraform Implementation Details / tests / The collection filters drop unknown values
+# silently".
 
 mock_provider "aws" { source = "./tests/mocks/aws" }
 mock_provider "datadog" { source = "./tests/mocks/datadog" }
@@ -19,11 +18,6 @@ variables {
   uid          = "ab12"
   datadog_site = "datadoghq.com"
 }
-
-# A note on the tolist() wrapping below. The provider types these attributes as
-# list(string), while an HCL literal like ["cloudtrail"] is a tuple, and Terraform's ==
-# reports "LHS and RHS values are of different types" rather than comparing element-wise.
-# Converting both sides is what makes the comparison meaningful.
 
 run "no_log_sources_creates_no_trail" {
   command = plan
@@ -62,6 +56,9 @@ run "cloudtrail_source_creates_a_trail" {
     error_message = "Naming cloudtrail as a log source should create the trail that produces those logs."
   }
 
+  # tolist() on both sides: the provider types these as list(string) and a literal is a tuple; see
+  # readme.md "Terraform Implementation Details / tests / Comparing lists needs tolist() on both
+  # sides".
   assert {
     condition = tolist(datadog_integration_aws_account.datadog_integration.logs_config.lambda_forwarder.sources) == tolist([
       "cloudtrail", "elbv2", "vpc",
@@ -88,9 +85,8 @@ run "other_log_sources_create_no_trail" {
   }
 }
 
-# Pins the silent drop in aws-integration.tf: sources are filtered against
-# data.datadog_integration_aws_available_logs_services, so a typo or a service Datadog
-# has renamed disappears from the subscription with no error anywhere.
+# Sources are filtered against data.datadog_integration_aws_available_logs_services; an
+# unrecognized one is dropped silently.
 run "unrecognized_log_sources_are_dropped_silently" {
   command = plan
 
@@ -111,8 +107,8 @@ run "unrecognized_log_sources_are_dropped_silently" {
   }
 }
 
-# Whereas the sources filter drops unknown values, the tag_filters block iterates the raw
-# input. This asymmetry is intentional but easy to break, so it is pinned here.
+# The tag_filters block iterates the raw input, unlike the filtered sources; the asymmetry is
+# intentional.
 run "log_source_tag_filters_use_the_unfiltered_input" {
   command = plan
 
@@ -126,9 +122,8 @@ run "log_source_tag_filters_use_the_unfiltered_input" {
   }
 }
 
-# The metric namespace list is a hardcoded local intersected against the same kind of
-# live data source. The mock advertises exactly local.include_metric_namespaces, so the
-# healthy case is that nothing is dropped.
+# The metric namespace list is filtered against a live data source too; the mock advertises all of
+# it, so nothing is dropped.
 run "all_intended_metric_namespaces_survive_the_filter" {
   command = plan
 
@@ -145,8 +140,7 @@ run "all_intended_metric_namespaces_survive_the_filter" {
   }
 }
 
-# The other side of the same filter: when Datadog stops advertising a namespace the
-# module asks for, it vanishes from include_only rather than raising an error.
+# The other side: a namespace Datadog stops advertising vanishes from include_only without an error.
 run "unavailable_metric_namespaces_are_dropped_silently" {
   command = plan
 

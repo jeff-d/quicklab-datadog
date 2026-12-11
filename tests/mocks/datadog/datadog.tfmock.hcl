@@ -4,16 +4,12 @@
 # SPDX-FileCopyrightText: © 2025 Jeffrey M. Deininger <9385180+jeff-d@users.noreply.github.com>
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-# These three data sources are filters, not decorations. aws-integration.tf intersects
-# local.include_metric_namespaces against aws_namespaces and var.autosubscribe_log_sources
-# against aws_logs_services, keeping only what the API confirms. A mock provider left to
-# generate its own values returns empty lists, which would silently reduce every filtered
-# result to [] and let assertions pass for the wrong reason.
+# Filters, not decorations; see readme.md "Terraform Implementation Details / tests / The Datadog
+# data sources have to be mocked with real values".
 
 mock_data "datadog_integration_aws_available_namespaces" {
   defaults = {
-    # Mirrors local.include_metric_namespaces in aws-integration.tf, so the baseline
-    # state is "nothing is dropped". Tests that care about dropping override this.
+    # Mirrors local.include_metric_namespaces, so by default nothing is dropped.
     aws_namespaces = [
       "AWS/KMS",
       "AWS/CertificateManager", "AWS/SecretsManager",
@@ -53,9 +49,8 @@ mock_data "datadog_integration_aws_available_logs_services" {
 
 mock_data "datadog_integration_aws_iam_permissions" {
   defaults = {
-    # Small and realistic. The real list is several hundred entries and drives the
-    # policy-chunking arithmetic; tests/iam.tftest.hcl overrides this with a synthetic
-    # list sized to force multiple chunks.
+    # Small and realistic; tests/iam.tftest.hcl overrides it with a synthetic list sized to force
+    # several chunks.
     iam_permissions = [
       "apigateway:GET",
       "autoscaling:Describe*",
