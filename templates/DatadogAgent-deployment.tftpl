@@ -36,11 +36,8 @@ spec:
         value: "${BYOC_LOGS_INDEXER_URL}"
       - name: DD_LOGS_CONFIG_FORCE_USE_HTTP
         value: "true"
-      # Must carry a unit: a bare number is parsed as nanoseconds, so "100000" silently
-      # became 100µs. BYOC Logs does no backend tag enrichment, so host-level tags have to
-      # be attached by the Agent at send time.
       - name: DD_LOGS_CONFIG_EXPECTED_TAGS_DURATION
-        value: "87600h"
+        value: "87600h"  # needs a unit: a bare number is nanoseconds
 %{ endif ~}
   features:
     # Reference: https://github.com/DataDog/datadog-operator/blob/main/examples/datadogagent/datadog-agent-all.yaml

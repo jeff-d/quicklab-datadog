@@ -290,6 +290,10 @@ The `DatadogAgent` takes its API and application keys from the Kubernetes secret
 
 `BYOC_LOGS_INDEXER_URL` is `http://cloudprem-indexer.<namespace>.svc.cluster.local:7280`, scheme included. Without one the Agent defaults to HTTPS, the BYOC Logs indexers speak plain HTTP on 7280, and the Agent falls back to TLS over TCP, which never ingests ([Datadog's guide](https://docs.datadoghq.com/cloudprem/ingest/agent/)).
 
+### The Agent attaches host tags to BYOC Logs itself
+
+BYOC Logs does no backend tag enrichment, so the host-level tags that Datadog's intake normally adds to a log have to be attached by the Agent at send time. `DD_LOGS_CONFIG_EXPECTED_TAGS_DURATION` sets how long the Agent does that after it starts; its default is `0s`, which leaves the tags to inheritance at intake. The value must carry a unit: a bare number is parsed as nanoseconds, so `"100000"` silently became 100µs. It is `87600h` in the `DatadogAgent` manifest and in the server install script, ten years, which for a lab means for as long as the Agent runs. Datadog's BYOC Logs guide calls the setting optional but highly recommended and says to use a large value, because BYOC Logs requires the Agent to add the host-level tags upfront; its guidance for logs that bypass intake in general (the Observability Pipelines Worker) is `1000000m`, about a year and a half. Leaving the setting out would send every log without host-level tags.
+
 ### The manifest isn't ordered after BYOC Logs
 
 `terraform_data.datadog_agent_manifest` deliberately has no `depends_on` on `helm_release.byoc_logs`. The `DatadogAgent` references BYOC Logs only as a DNS string, never as a Kubernetes object, so the edge would buy no correctness and would couple failures: `helm_release.byoc_logs` sets `atomic = true`, so a failed BYOC Logs install fails the apply, the `DatadogAgent` would never be applied, and metrics, APM, live processes and the orchestrator explorer would be lost along with logs. The Agent heals instead: its logs agent retries a missing destination indefinitely with backpressure, and the file tailer doesn't commit offsets until a send succeeds.
