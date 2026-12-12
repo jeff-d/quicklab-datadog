@@ -110,7 +110,9 @@ The monitor triggers the workflow with the new Agent's hostname, and the Fleet d
 
 ### The action connection
 
-The workflow calls Datadog's API through `datadog_action_connection.http`, authenticated with the `workflow-automation` keys. To test it by hand, open the connection on Datadog's Actions connections page and run a GET against the Test URL `{{base_url}}/api/v1/validate`.
+The workflow calls Datadog's API through `datadog_action_connection.datadog`, a Datadog connection built from the `workflow-automation` keys with `datacenter` set to `var.datadog_site`. The HTTP request action takes that connection and adds the credentials to the request itself, so the step carries no authentication headers. It replaced an HTTP connection that needed a `token_auth` block with two secret tokens and three headers, and `ignore_changes = [http]` to hide a plan diff that never settled. The `datadog` connection type needs provider 4.16 or later.
+
+Checked in a scratch run against a Datadog org on US1 before the swap: with `datacenter` set to the site parameter (`datadoghq.com`), a GET to `/api/v1/validate` through the connection succeeded, and the Fleet deployments call authenticated (Datadog answered 400, "No eligible hosts found matching the specified filter query", for a host that doesn't exist, rather than 401 or 403). No other site has been tried. To test it by hand, point a scratch workflow's HTTP request action at `https://api.<site>/api/v1/validate` with this connection.
 
 ### The deployment's `filter_query`
 

@@ -189,6 +189,21 @@ run "the_config_workflow_requires_the_agent_hostname" {
   }
 }
 
+## The Datadog action connection
+
+run "the_action_connection_follows_the_datadog_site" {
+  command = plan
+
+  variables {
+    datadog_site = "us3.datadoghq.com"
+  }
+
+  assert {
+    condition     = datadog_action_connection.datadog.datadog.api_key.datacenter == "us3.datadoghq.com"
+    error_message = "The Datadog action connection's datacenter should be the module's datadog_site."
+  }
+}
+
 ## Required and optional inputs
 #
 # datadog_site is the module's only required input; this run sets nothing but prefix, uid and the

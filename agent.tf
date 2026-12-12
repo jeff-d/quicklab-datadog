@@ -100,46 +100,17 @@ resource "aws_ssm_association" "datadog_agent_log_permissions" {
 }
 
 # enable Workflows to work with the Datadog API
-# workaround: the Actions catalog has no Fleet Automation actions, so the workflow calls the API through an HTTP request
-resource "datadog_action_connection" "http" {
-  name = "${var.prefix}-${var.uid}-actions-${local.module}-http"
+# workaround: the Actions catalog has no Fleet Automation actions, so the workflow calls the API through the HTTP request action
+resource "datadog_action_connection" "datadog" {
+  name = "${var.prefix}-${var.uid}-actions-${local.module}-datadog"
 
-  http {
-    base_url = "https://api.${var.datadog_site}"
-
-    token_auth {
-
-      token {
-        type  = "SECRET"
-        name  = "apikey"
-        value = datadog_api_key.this["workflow-automation"].key
-      }
-
-      header {
-        name  = "DD-API-KEY"
-        value = "{{ apikey }}"
-      }
-
-      token {
-        type  = "SECRET"
-        name  = "appkey" # token names must match regexp: "^[A-Za-z][A-Za-z\\\\d]*$\"
-        value = datadog_application_key.this["workflow-automation"].key
-      }
-
-      header {
-        name  = "DD-APPLICATION-KEY"
-        value = "{{ appkey }}"
-      }
-
-      header {
-        name  = "Accept"
-        value = "application/json"
-      }
-
+  datadog {
+    api_key {
+      api_key    = datadog_api_key.this["workflow-automation"].key
+      app_key    = datadog_application_key.this["workflow-automation"].key
+      datacenter = var.datadog_site
     }
   }
-
-  lifecycle { ignore_changes = [http] } # suppresses spurious plan diff, but prevents detection of actual token change (must ignore whole http object due to lack of support for splat or index expressions)
 }
 
 # Workflow creates Fleet Automation configuration deployment
@@ -155,8 +126,8 @@ resource "datadog_workflow_automation" "agent_config" {
 
       connectionEnvs = [{
         connections = [{
-          connectionId = datadog_action_connection.http.id
-          label        = datadog_action_connection.http.name
+          connectionId = datadog_action_connection.datadog.id
+          label        = datadog_action_connection.datadog.name
         }]
         env = "default"
       }]
@@ -183,7 +154,7 @@ resource "datadog_workflow_automation" "agent_config" {
       steps = [
         {
           actionId        = "com.datadoghq.http.request"
-          connectionLabel = datadog_action_connection.http.name
+          connectionLabel = datadog_action_connection.datadog.name
           name            = "Create_Fleet_Automation_Deployment" # step names: unique, alphanumerics and underscores, no leading digit
           parameters = [
             {
