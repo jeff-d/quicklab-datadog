@@ -214,7 +214,7 @@ Get the content options right on the first apply. AWS does not allow table confi
 
 `aws_iam_policy.datadog_cur_access` scopes `s3:GetObject` to `<bucket>/<local.cur_prefix>/<export name>/*` and adds `bcm-data-exports:ListExports` and `GetExport`, which are what the validator's `EXPORT_LIST_PERMISSION_MISSING` and `EXPORT_GET_PERMISSION_MISSING` codes check. Those two actions already arrive with `DatadogAWSIntegrationPolicy-1` from the permissions data source, so restating them here is about keeping this policy self-contained. `cur:DescribeReportDefinitions` stays even though the legacy CUR is gone — Datadog's own CCM CloudFormation template still includes it.
 
-Bucket ACLs are a leftover: `aws_s3_bucket_ownership_controls.cur` keeps them enabled because the legacy CUR wrote with a `bucket-owner-full-control` ACL, but Data Exports delivers through its service principal and the bucket policy instead.
+The bucket policy names only `bcm-data-exports.amazonaws.com` and the `export/*` source ARN for this account. The legacy CUR's principal (`billingreports.amazonaws.com`), its `cur:` definition ARN and the bucket's ownership controls (which kept ACLs enabled for the legacy CUR's `bucket-owner-full-control` ACL) are gone, because Data Exports delivers through its service principal and the bucket policy instead of an ACL.
 
 ### The CCM config is gated on Datadog's own validator
 

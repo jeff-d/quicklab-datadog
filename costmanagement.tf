@@ -110,15 +110,6 @@ resource "aws_s3_bucket_public_access_block" "cur" {
   restrict_public_buckets = true
 }
 
-resource "aws_s3_bucket_ownership_controls" "cur" {
-  bucket = aws_s3_bucket.cur.id
-
-  rule {
-    # Vestigial: Data Exports delivers via its service principal and the bucket policy, not an ACL.
-    object_ownership = "BucketOwnerPreferred"
-  }
-}
-
 resource "aws_s3_bucket_lifecycle_configuration" "cur" {
   bucket = aws_s3_bucket.cur.id
 
@@ -131,7 +122,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "cur" {
 }
 
 
-# Bucket policy to allow CUR and BCM Data Exports services to write reports
+# Bucket policy to allow BCM Data Exports to write reports
 resource "aws_s3_bucket_policy" "cur" {
   bucket = aws_s3_bucket.cur.id
 
@@ -141,10 +132,7 @@ resource "aws_s3_bucket_policy" "cur" {
       {
         Effect = "Allow"
         Principal = {
-          Service = [
-            "billingreports.amazonaws.com",
-            "bcm-data-exports.amazonaws.com"
-          ]
+          Service = "bcm-data-exports.amazonaws.com"
         }
         Action = [
           "s3:PutObject",
@@ -156,10 +144,7 @@ resource "aws_s3_bucket_policy" "cur" {
         ]
         Condition = {
           StringLike = {
-            "aws:SourceArn" = [
-              "arn:*:cur:*:${data.aws_caller_identity.current.account_id}:definition/*",
-              "arn:*:bcm-data-exports:*:${data.aws_caller_identity.current.account_id}:export/*"
-            ]
+            "aws:SourceArn"     = "arn:*:bcm-data-exports:*:${data.aws_caller_identity.current.account_id}:export/*"
             "aws:SourceAccount" = data.aws_caller_identity.current.account_id
           }
         }
@@ -209,7 +194,7 @@ resource "aws_bcmdataexports_export" "datadog_cur" {
     }
   }
 
-  depends_on = [aws_s3_bucket.cur, aws_s3_bucket_policy.cur, aws_s3_bucket_public_access_block.cur, aws_s3_bucket_ownership_controls.cur]
+  depends_on = [aws_s3_bucket.cur, aws_s3_bucket_policy.cur, aws_s3_bucket_public_access_block.cur]
   tags = merge(var.cloud_resource_tags,
     {
       Name = "${var.prefix}-${var.uid}-${local.module}-costreport"
