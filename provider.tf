@@ -16,7 +16,7 @@ terraform {
     }
     datadog = {
       source  = "DataDog/datadog"
-      version = ">= 4.15.0"
+      version = ">= 4.16.0"
     }
     http = {
       source  = "hashicorp/http"
