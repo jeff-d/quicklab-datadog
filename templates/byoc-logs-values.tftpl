@@ -51,6 +51,7 @@ janitor:
       memory: 1Gi   # default: 4Gi
 
 indexer:
+  terminationGracePeriodSeconds: 30   # default: 300
   autoscaling:
     enabled: true   # When autoscaling is enabled, indexer.replicaCount is ignored.
     minReplicas: 1
