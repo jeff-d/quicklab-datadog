@@ -54,6 +54,51 @@ run "cluster_enabled_adds_the_operator" {
   }
 }
 
+run "single_step_instrumentation_is_off_by_default" {
+  command = plan
+
+  variables {
+    cluster_enabled = true
+    cluster_name    = "quicklab-ab12-cluster"
+  }
+
+  assert {
+    condition     = yamldecode(local_file.datadog_agent_manifest[0].content).spec.features.apm.instrumentation.enabled == false
+    error_message = "Single-step instrumentation should be off unless enable_single_step_instrumentation is set."
+  }
+
+  assert {
+    condition     = yamldecode(local_file.datadog_agent_manifest[0].content).spec.global.csi.enabled == false
+    error_message = "The CSI driver that mounts the tracers should not be installed when single-step instrumentation is off."
+  }
+}
+
+run "single_step_instrumentation_can_be_switched_on_for_a_namespace" {
+  command = plan
+
+  variables {
+    cluster_enabled                    = true
+    cluster_name                       = "quicklab-ab12-cluster"
+    enable_single_step_instrumentation = true
+    apm_instrumentation_namespaces     = ["demo"]
+  }
+
+  assert {
+    condition     = yamldecode(local_file.datadog_agent_manifest[0].content).spec.features.apm.instrumentation.enabled == true
+    error_message = "enable_single_step_instrumentation should turn instrumentation on."
+  }
+
+  assert {
+    condition     = yamldecode(local_file.datadog_agent_manifest[0].content).spec.global.csi.enabled == true
+    error_message = "The CSI driver should be installed when single-step instrumentation is on."
+  }
+
+  assert {
+    condition     = yamldecode(local_file.datadog_agent_manifest[0].content).spec.features.apm.instrumentation.enabledNamespaces == ["demo"]
+    error_message = "apm_instrumentation_namespaces should become enabledNamespaces."
+  }
+}
+
 run "byoc_with_cluster_adds_byoc_logs" {
   command = plan
 

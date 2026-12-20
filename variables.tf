@@ -102,10 +102,15 @@ variable "observability_collector" {
     error_message = "Must be \"ddagent\" or \"otelcol\"."
   }
 }
+variable "enable_single_step_instrumentation" {
+  type        = bool
+  description = "Whether the Datadog Agent injects APM tracer libraries into pods (single-step instrumentation), and the Operator installs the CSI driver that mounts them. Needs the cluster and the `ddagent` collector."
+  default     = false
+}
 variable "apm_instrumentation_namespaces" {
   type        = list(string)
   default     = []
-  description = "Namespaces single-step instrumentation injects into. Empty (the default) instruments the whole cluster."
+  description = "Namespaces single-step instrumentation injects into when `enable_single_step_instrumentation` is true. Empty (the default) instruments the whole cluster."
 }
 variable "enable_byoc_logs" {
   type        = bool

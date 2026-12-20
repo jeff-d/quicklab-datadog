@@ -51,7 +51,7 @@ locals {
       oomKill                   = true
       tcpQueueLength            = true
       ebpfCheck                 = false
-      apm                       = true
+      apm                       = var.enable_single_step_instrumentation
       apmInjectionMode          = "csi"
       apmProfiling              = "auto"
       hostProfiler              = true

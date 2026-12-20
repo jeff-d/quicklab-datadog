@@ -62,7 +62,8 @@ module "datadog" {
 | `datadog_tags` | Tags added to every Datadog resource and to collected telemetry. | `map(string)` | `{}` | no |
 | `autosubscribe_log_sources` | Log-ready AWS services to subscribe automatically to the Datadog Forwarder Lambda function. Names outside Datadog's list (`aws_logs_services` of the `datadog_integration_aws_available_logs_services` data source) are dropped silently. | `list(string)` | `[]` | no |
 | `observability_collector` | The collector on QuickLab servers: "ddagent" (the Datadog Agent, installed by this module) or "otelcol" (the OpenTelemetry Collector, installed by the caller). | `string` | `"ddagent"` | no |
-| `apm_instrumentation_namespaces` | Namespaces single-step instrumentation injects into. Empty (the default) instruments the whole cluster. | `list(string)` | `[]` | no |
+| `apm_instrumentation_namespaces` | Namespaces single-step instrumentation injects into when `enable_single_step_instrumentation` is true. Empty (the default) instruments the whole cluster. | `list(string)` | `[]` | no |
+| `enable_single_step_instrumentation` | Whether the Datadog Agent injects APM tracer libraries into pods (single-step instrumentation), and the Operator installs the CSI driver that mounts them. Needs the cluster and the `ddagent` collector. | `bool` | `false` | no |
 | `enable_byoc_logs` | Whether to enable BYOC Logs, Datadog's log management in your own cloud. It runs in the cluster, so it requires `cluster_enabled`. | `bool` | `false` | no |
 | `byoc_logs_retention` | Days to retain logs in the BYOC Logs index, in both its retention settings and the S3 bucket's lifecycle rule. Must be positive. | `number` | `7` | no |
 | `enable_cloud_security` | Whether to enable Datadog Cloud Security products. | `bool` | `false` | no |
@@ -282,7 +283,7 @@ The Operator creates the Cluster Agent and the node Agents after `kubectl apply`
 
 ### Single-step instrumentation can be limited to namespaces
 
-`var.apm_instrumentation_namespaces` becomes the `DatadogAgent`'s `features.apm.instrumentation.enabledNamespaces`; empty (the default) instruments the whole cluster. QuickLab passes the demo's namespace, so pods created elsewhere while the Cluster Agent's webhook is still running, such as kube-stack's during a switch to `"otelcol"`, aren't injected with CSI volumes their departing driver can no longer mount.
+`var.enable_single_step_instrumentation` is off by default. When it is on, `var.apm_instrumentation_namespaces` becomes the `DatadogAgent`'s `features.apm.instrumentation.enabledNamespaces`, and empty instruments the whole cluster: Datadog has no value for "none", and it rejects `enabledNamespaces` together with `disabledNamespaces`, so the switch is what turns instrumentation off. Instrumenting everything is also a teardown hazard. The injected pods mount CSI volumes from the driver, and the Operator deletes the driver together with the `DatadogAgent`, after which the kubelet can't unmount those volumes and the pods stay `Terminating` until the node is gone (seen in a lab destroy on 2026-12-19 with BYOC Logs' pods: a four-minute pod wait and a two-minute Operator uninstall). QuickLab therefore switches it on only for the demo app and passes the demo's namespace, so pods created elsewhere, such as BYOC Logs' or kube-stack's during a switch to `"otelcol"`, aren't injected with CSI volumes their departing driver can no longer mount.
 
 ### The Agent's keys live in a Kubernetes secret
 
