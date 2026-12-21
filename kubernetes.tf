@@ -202,7 +202,7 @@ resource "terraform_data" "datadog_agent_manifest" {
 
 resource "terraform_data" "datadog_agent_cleanup" {
   count            = local.cluster_agent ? 1 : 0
-  depends_on       = [helm_release.datadog_operator]
+  depends_on       = [helm_release.datadog_operator, var.karpenter_ready]
   triggers_replace = [var.cluster_name, local.datadog_operator_namespace]
 
   provisioner "local-exec" {
@@ -212,6 +212,8 @@ resource "terraform_data" "datadog_agent_cleanup" {
     kubectl delete datadogagent datadog --namespace $NAMESPACE --ignore-not-found --wait=true --timeout=120s
     kubectl wait --for=delete deployment/datadog-cluster-agent --namespace $NAMESPACE --timeout=120s 2>/dev/null || true
     kubectl delete mutatingwebhookconfiguration,validatingwebhookconfiguration datadog-webhook --ignore-not-found
+    kubectl wait --for=delete pod -l agent.datadoghq.com/component=agent --namespace $NAMESPACE --timeout=600s ||
+      echo "node Agent pods still present after 600s; continuing" >&2
     EOT
     environment = {
       CLUSTER_NAME = self.triggers_replace[0]
