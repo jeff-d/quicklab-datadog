@@ -255,6 +255,10 @@ With `enable_byoc_logs`, the Forwarder sends to BYOC Logs through the internal l
 
 HTTPS is not an easy swap. A listener needs a certificate whose name matches the host the client requests, and the load balancer's own name (`*.elb.amazonaws.com`) can't get an ACM certificate because AWS owns that domain. An ACM-issued certificate needs a domain you control and DNS validation. Without a domain the only route is a self-signed certificate imported into ACM, which clients can't validate: the Forwarder's `dd_skip_ssl_validation` encrypts without verifying, and the Agent's `skip_ssl_validation` is a top-level setting that turns off certificate checking for all of its HTTPS connections. The result would be encrypted traffic with no server authentication, plus certificate renewal, on a load balancer already limited to the VPC's CIDR (see `byoc-logs.tf`). The in-cluster Agent doesn't use the load balancer at all: it sends to the indexer service over HTTP inside the cluster.
 
+### Forwarded logs carry the lab's tags
+
+`dd_tags` is `local.datadog_tags`, so logs that pass through the Forwarder carry `quicklab-id:<uid>` (and whatever the caller put in `datadog_tags`) the way the Agent's telemetry does, and one `quicklab-id` search covers both. Logs from S3 and CloudWatch also get the AWS tags of their source bucket or log group, added by Datadog's backend; that is how `quicklab-id` reaches logs from lab resources that carry the lab's tags, so `dd_tags` matters for logs whose source has none. The two can name the same reserved key (the caller's `Team` tag becomes `team`, as does `datadog_tags`' `team`), which gives the log the same value twice, not a conflict.
+
 ## kubernetes.tf
 
 With `observability_collector = "ddagent"` (`local.cluster_agent`), this installs the Datadog Operator and a `DatadogAgent` rendered from `templates/DatadogAgent-deployment.tftpl`.
