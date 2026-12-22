@@ -122,7 +122,7 @@ resource "terraform_data" "byoc_logs_secrets" {
     export KUBECONFIG=~/.kube/$CLUSTER_NAME
     kubectl delete secret datadog-secret --namespace $NAMESPACE --ignore-not-found
     kubectl delete secret cloudprem-metastore-uri --namespace $NAMESPACE --ignore-not-found
-    kubectl wait --for=delete pod --all --namespace $NAMESPACE --timeout=360s
+    kubectl wait --for=delete pod --all --namespace $NAMESPACE --timeout=120s
     EOT
     environment = {
       CLUSTER_NAME = self.triggers_replace[0]
