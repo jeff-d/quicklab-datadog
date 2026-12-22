@@ -189,6 +189,25 @@ run "the_config_workflow_requires_the_agent_hostname" {
   }
 }
 
+run "the_config_workflow_calls_the_api_on_the_datadog_site" {
+  command = apply
+
+  plan_options {
+    target = [datadog_workflow_automation.agent_config]
+  }
+
+  variables {
+    create_server = true
+    server_os     = ["linux"]
+    datadog_site  = "datadoghq.eu"
+  }
+
+  assert {
+    condition     = strcontains(datadog_workflow_automation.agent_config[0].spec_json, "https://api.datadoghq.eu/api/unstable/fleet/deployments/configure")
+    error_message = "The workflow's Fleet Automation request should go to the API host of datadog_site, not to api.datadoghq.com."
+  }
+}
+
 ## The Datadog action connection
 
 run "the_action_connection_follows_the_datadog_site" {

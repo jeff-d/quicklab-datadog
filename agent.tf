@@ -208,7 +208,7 @@ resource "datadog_workflow_automation" "agent_config" {
             },
             {
               name  = "url"
-              value = "https://api.datadoghq.com/api/unstable/fleet/deployments/configure"
+              value = "https://api.${var.datadog_site}/api/unstable/fleet/deployments/configure"
             },
             {
               name  = "verb"
