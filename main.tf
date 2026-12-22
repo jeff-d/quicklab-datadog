@@ -56,7 +56,6 @@ module "datadog_secrets" {
   secret_string_wo         = startswith(each.key, "app-key") ? datadog_application_key.this[each.value].key : datadog_api_key.this[each.value].key
   secret_string_wo_version = 1 # increment to manually rotate on next apply (rare, as secrets will be removed and replaced when changing var.observability_backend)
   block_public_policy      = true
-  #? source_policy_documents = [data.aws_iam_policy_document.secret_resource_policy.json]
 
   tags = { Name = "${var.prefix}-${var.uid}-${local.module}-${each.key}-secret" }
 }
@@ -95,24 +94,3 @@ resource "terraform_data" "datadog_aws_integration_ready" {
     }
   }
 }
-
-/*
-
-#! UNUSED
-
-data "aws_iam_policy_document" "secret_resource_policy" {
-  statement {
-    sid    = "DatadogActionsReadSecrets"
-    effect = "Allow"
-
-    principals {
-      type        = "AWS"
-      identifiers = [aws_iam_role.datadog_aws_integration.arn]
-    }
-
-    actions   = ["secretsmanager:GetSecretValue"]
-    resources = ["arn:${data.aws_partition.current.partition}:secretsmanager:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:secret:${var.prefix}-${var.uid}-${local.module}*"]
-  }
-}
-
-*/
