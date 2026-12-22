@@ -51,7 +51,6 @@ module "datadog_forwarder" {
   dd_enrich_cloudwatch_tags = true
 
   # tag 'fetching' is done by the Forwarder during transmission (increases Forwarder overhead)
-  # tags_cache_ttl_seconds = 60 # (integer) default: 300
   # dd_fetch_lambda_tags         = false
   dd_fetch_step_functions_tags = true
 
@@ -60,6 +59,5 @@ module "datadog_forwarder" {
   # EventBridge and DLQ
   dd_store_failed_events          = true
   dd_schedule_retry_failed_events = true
-  # dd_schedule_retry_interval = 6 # (integer) default: 6
 
 }
