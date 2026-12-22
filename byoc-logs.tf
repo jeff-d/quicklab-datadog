@@ -245,7 +245,7 @@ module "byoc_logs_security_group" {
     },
   ]
 
-  tags = { Name = join("-", [var.prefix, var.uid, "sg-postgres"]) }
+  tags = merge(var.cloud_resource_tags, { Name = join("-", [var.prefix, var.uid, "sg-postgres"]) })
 }
 
 resource "aws_s3_bucket" "byoc_logs" {

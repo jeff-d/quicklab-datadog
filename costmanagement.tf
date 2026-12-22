@@ -207,6 +207,7 @@ resource "aws_bcmdataexports_export" "datadog_cur" {
 resource "aws_iam_policy" "datadog_cur_access" {
   name        = "${var.prefix}-${var.uid}-${local.module}-DatadogCURAccess-policy"
   description = "Allow Datadog to access Cost and Usage Reports"
+  tags        = var.cloud_resource_tags
 
   policy = jsonencode({
     Version = "2012-10-17"

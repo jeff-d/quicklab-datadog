@@ -57,7 +57,7 @@ module "datadog_secrets" {
   secret_string_wo_version = 1 # increment to manually rotate on next apply (rare, as secrets will be removed and replaced when changing var.observability_backend)
   block_public_policy      = true
 
-  tags = { Name = "${var.prefix}-${var.uid}-${local.module}-${each.key}-secret" }
+  tags = merge(var.cloud_resource_tags, { Name = "${var.prefix}-${var.uid}-${local.module}-${each.key}-secret" })
 }
 
 # waits until IAM shows the role's policies, before Datadog assumes the role; see readme.md "Terraform Implementation Details / main.tf"
