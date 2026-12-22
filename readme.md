@@ -196,6 +196,10 @@ The CloudTrail bucket expires objects after one day and the CUR bucket after fou
 
 `enable_log_file_validation` is free (CloudTrail charges nothing for it; the bucket holds one small digest file an hour). The digest files go to `CloudTrail-Digest/` in the same bucket, and Datadog's documented Forwarder setup for CloudTrail triggers on every new object in the bucket, so the digest files are forwarded as logs too, about one an hour (the Forwarder recognises the `cloudtrail-digest` name when it assigns the log source). Because the bucket expires objects after one day, validation can only cover the last day. It is on because it costs nothing and the trail is meant to look like a trail a customer would set up; to keep the digest files out of Datadog, set `exclude_at_match` on the Forwarder to `CloudTrail-Digest`.
 
+### The trail is regional, without Insights, a customer key or CloudWatch Logs
+
+The trail logs the lab's own region (`is_multi_region_trail = false`, with global service events included), which keeps it to the events the lab produces and costs nothing extra. It has no CloudTrail Insights: no Datadog feature needs them (Datadog ingests Insights events like any other CloudTrail event, and its Cloud SIEM setup uses plain management events), and AWS bills them per event analyzed for each type. It has no customer-managed KMS key, because the bucket expires its objects after a day and the key would also need `kms:Decrypt` for Datadog's role; S3's default encryption applies. It does not deliver to CloudWatch Logs, because Datadog reads the S3 bucket and CloudWatch delivery would add ingestion cost. Datadog's role gets what its CloudTrail setup documents for the bucket: `s3:GetObject`, `s3:GetBucketLocation` and `s3:ListBucket`, plus `cloudtrail:DescribeTrails` and `GetTrailStatus` on the trail. Versioning is off, so the version permissions are not granted.
+
 ## costmanagement.tf
 
 ### The export's query names every column

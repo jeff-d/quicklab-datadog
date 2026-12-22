@@ -19,9 +19,7 @@ resource "aws_cloudtrail" "this" {
   is_multi_region_trail         = false
   is_organization_trail         = false
   enable_log_file_validation    = true
-  insight_selector { insight_type = "ApiCallRateInsight" }
-  insight_selector { insight_type = "ApiErrorRateInsight" }
-  tags = merge(var.cloud_resource_tags, { Name = "${var.prefix}-${var.uid}-trail" })
+  tags                          = merge(var.cloud_resource_tags, { Name = "${var.prefix}-${var.uid}-trail" })
 }
 
 # Bucket - store the logs
@@ -110,8 +108,7 @@ data "aws_iam_policy_document" "datadog_cloudtrail_policy" {
 
     actions = [
       "s3:GetObject",
-      "s3:GetObjectVersion", # required when bucket versioning is enabled
-      "s3:ListBucketVersions",
+      "s3:GetBucketLocation",
       "s3:ListBucket",
     ]
 
