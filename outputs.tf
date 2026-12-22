@@ -28,7 +28,7 @@ output "org_public_id" {
   value       = data.datadog_organization_settings.this.public_id
 }
 
-output "collection_bucket_name" {
+output "forwarder_bucket_name" {
   description = "S3 bucket where the Forwarder saves failed deliveries."
   value       = module.datadog_forwarder.forwarder_bucket_name
 }

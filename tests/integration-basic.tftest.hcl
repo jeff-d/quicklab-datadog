@@ -73,7 +73,7 @@ run "basic_build_applies" {
   }
 
   assert {
-    condition     = output.collection_bucket_name != ""
+    condition     = output.forwarder_bucket_name != ""
     error_message = "The forwarder should report the bucket it stores failed deliveries in."
   }
 

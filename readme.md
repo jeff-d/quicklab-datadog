@@ -76,7 +76,7 @@ module "datadog" {
 | `org_name` | Name of the Datadog organization the credentials belong to. |
 | `org_id` | ID of the Datadog organization. |
 | `org_public_id` | Public ID of the Datadog organization. |
-| `collection_bucket_name` | S3 bucket where the Forwarder saves failed deliveries. |
+| `forwarder_bucket_name` | S3 bucket where the Forwarder saves failed deliveries. |
 | `byoc_logs_db_password` | Password of the BYOC Logs database. Sensitive. |
 | `byoc_logs_ingress_endpoint` | DNS name of the BYOC Logs Ingress ALB. |
 | `byoc_logs_indexer_endpoint` | Internal Kubernetes service endpoint of the BYOC Logs indexer. |
