@@ -221,7 +221,7 @@ module "byoc_logs_db" {
 
 resource "random_password" "byoc_logs_db" {
   count            = local.quicklab_cluster_enabled && var.enable_byoc_logs ? 1 : 0
-  length           = 8
+  length           = 24
   override_special = "!#$%&*()-_=+[]{}<>:?" # RDS rejects '/', '@', '"' and space in MasterUserPassword. 
 }
 
