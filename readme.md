@@ -488,6 +488,10 @@ The runs are ordered on purpose. The live-API check goes first because it needs 
 
 `test.yaml` runs without credentials: `terraform validate` and the plan-mode test suite, with every provider that would reach a network mocked, which is what lets it run on every commit. The apply and destroy suite lives in `integration.yaml`, separate for three reasons: it needs secrets; it needs `id-token: write`, which is worth confining to the one workflow that uses it; and it costs real minutes and real resources, so it runs on merge or on request rather than on every commit.
 
+### Actions are pinned to commit SHAs
+
+Every action is pinned to a full commit SHA with its release tag in a comment (`uses: hashicorp/setup-terraform@<sha>  # v4.0.1`). A tag can be moved by whoever controls the action's repository, and these jobs hold an AWS role and Datadog keys; a SHA cannot be moved. To update an action, resolve the new tag to its commit (`gh api repos/<owner>/<repo>/commits/<tag> --jq .sha`) and change the SHA and the comment together.
+
 ### The integration suite runs one at a time and is never cancelled
 
 Its concurrency group isn't keyed on the ref, and `cancel-in-progress` is false. The suite creates a live AWS account integration and a Cost and Usage Report export in a shared sandbox account, so two runs must never overlap, and a cancelled run would leak whatever it had created before its destroy step. Both differ from `test.yaml`, whose runs are independent and safe to cancel.
