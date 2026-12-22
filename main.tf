@@ -75,22 +75,26 @@ resource "terraform_data" "datadog_aws_integration_ready" {
     ATTEMPTS=0
     MAX_ATTEMPTS=30
     while true; do
-      ATTACHED=$(aws iam list-attached-role-policies --role-name "$ROLE_NAME" --query "length(AttachedPolicies[?PolicyArn=='$POLICY_ARN'])" --output text 2>/dev/null || echo "0")
-      if [ "$ATTACHED" != "0" ]; then
-        echo "IAM policy $POLICY_ARN is attached to role $ROLE_NAME"
+      ATTACHED=$(aws iam list-attached-role-policies --role-name "$ROLE_NAME" --query "AttachedPolicies[].PolicyArn" --output text 2>/dev/null | tr '\t' '\n' || true)
+      MISSING=""
+      for ARN in $POLICY_ARNS; do
+        grep -qxF "$ARN" <<<"$ATTACHED" || MISSING="$MISSING $ARN"
+      done
+      if [ -z "$MISSING" ]; then
+        echo "All IAM policies are attached to role $ROLE_NAME"
         break
       fi
       ATTEMPTS=$((ATTEMPTS + 1))
       if [ "$ATTEMPTS" -ge "$MAX_ATTEMPTS" ]; then
-        echo "Timed out waiting for $POLICY_ARN to be attached to $ROLE_NAME" >&2
+        echo "Timed out waiting for$MISSING to be attached to $ROLE_NAME" >&2
         exit 1
       fi
       sleep 10
     done
     EOT
     environment = {
-      ROLE_NAME  = aws_iam_role.datadog_aws_integration.name
-      POLICY_ARN = aws_iam_policy.datadog_cur_access.arn
+      ROLE_NAME   = aws_iam_role.datadog_aws_integration.name
+      POLICY_ARNS = join(" ", concat([aws_iam_policy.datadog_cur_access.arn], aws_iam_policy.datadog_aws_integration[*].arn))
     }
   }
 }
