@@ -33,8 +33,8 @@ run "cluster_enabled_adds_the_operator" {
   }
 
   assert {
-    condition     = keys(datadog_application_key.this) == ["kubernetes-operator", "workflow-automation"]
-    error_message = "Enabling the cluster should add the kubernetes-operator application key, got: ${join(", ", keys(datadog_application_key.this))}"
+    condition     = keys(datadog_application_key.this) == ["agent-installation", "kubernetes-operator", "workflow-automation"]
+    error_message = "Enabling the cluster should add the agent-installation and kubernetes-operator application keys, got: ${join(", ", keys(datadog_application_key.this))}"
   }
 
   assert {

@@ -19,7 +19,7 @@ locals {
 
   datadog_secrets = {
     api_keys = concat(["agent-installation", "workflow-automation", "log-forwarder"], var.enable_byoc_logs ? ["byoc-logs"] : [], local.cluster_agent ? ["kubernetes-operator"] : [])
-    app_keys = concat(["workflow-automation"], local.quicklab_cluster_enabled ? ["kubernetes-operator"] : []) # BYOC logs reads the kubernetes-operator application key during deregistration
+    app_keys = concat(["workflow-automation"], local.cluster_agent ? ["agent-installation"] : [], local.quicklab_cluster_enabled ? ["kubernetes-operator"] : []) # BYOC logs reads the kubernetes-operator application key during deregistration
   }
 }
 

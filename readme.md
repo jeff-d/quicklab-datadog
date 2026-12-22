@@ -287,7 +287,7 @@ The Operator creates the Cluster Agent and the node Agents after `kubectl apply`
 
 ### The Agent's keys live in a Kubernetes secret
 
-The `DatadogAgent` takes its API and application keys from the Kubernetes secret `datadog-agent-keys` instead of literals in the CR, so the generated `templates/DatadogAgent-deployment.yaml` on disk carries no keys. `terraform_data.datadog_agent_secrets` creates the secret with `kubectl` once the Operator release has created the namespace (`create_namespace = true`) and deletes it at destroy. Its `triggers_replace` hashes the keys rather than omitting them, so a key rotation reaches the cluster, and hashing keeps the plaintext out of plan output. The secret isn't called `datadog-secret` because the Operator generates a secret with that name in the namespace from the CR's own credentials, so reusing the name would collide.
+The `DatadogAgent` takes its API and application keys from the Kubernetes secret `datadog-agent-keys` instead of literals in the CR, so the generated `templates/DatadogAgent-deployment.yaml` on disk carries no keys. `terraform_data.datadog_agent_secrets` creates the secret with `kubectl` once the Operator release has created the namespace (`create_namespace = true`) and deletes it at destroy. Its `triggers_replace` hashes the keys rather than omitting them, so a key rotation reaches the cluster, and hashing keeps the plaintext out of plan output. The keys in it are the `agent-installation` pair, not the `kubernetes-operator` pair the Operator uses, so the Agents and the Operator can be told apart in Datadog. The secret isn't called `datadog-secret` because the Operator generates a secret with that name in the namespace when a key is a literal in the CR, so reusing the name could collide.
 
 ### The Agent's BYOC Logs URL carries a scheme
 
@@ -307,8 +307,8 @@ BYOC Logs does no backend tag enrichment, so the host-level tags that Datadog's 
 
 `local.datadog_secrets` decides which Datadog keys exist, and `module.datadog_secrets` stores each one in Secrets Manager. Every key has one consumer:
 
-- **API keys:** `agent-installation` (the SSM install association), `workflow-automation` (the Fleet workflow's action connection and the Cloud Cost Management validator), `log-forwarder` (the Forwarder), `byoc-logs` (BYOC Logs and its destroy-time deregistration; only with `enable_byoc_logs`) and `kubernetes-operator` (the Datadog Operator; only with the cluster Agent).
-- **Application keys:** `workflow-automation` (the same consumers as its API key) and `kubernetes-operator` (the Operator, and BYOC Logs' deregistration).
+- **API keys:** `agent-installation` (the SSM install association and, with the cluster Agent, the Agents' Kubernetes secret), `workflow-automation` (the Fleet workflow's action connection and the Cloud Cost Management validator), `log-forwarder` (the Forwarder), `byoc-logs` (BYOC Logs and its destroy-time deregistration; only with `enable_byoc_logs`) and `kubernetes-operator` (the Datadog Operator; only with the cluster Agent).
+- **Application keys:** `workflow-automation` (the same consumers as its API key), `kubernetes-operator` (the Operator, and BYOC Logs' deregistration) and `agent-installation` (the Cluster Agent's external metrics provider; only with the cluster Agent).
 
 BYOC Logs' deregistration calls an unstable control-plane endpoint that needs an application key as well as an API key. It reads the `kubernetes-operator` application key from Secrets Manager at destroy time, so that key is created for any cluster (`local.quicklab_cluster_enabled`), not only when the Operator is installed.
 

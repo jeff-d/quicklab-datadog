@@ -111,8 +111,8 @@ resource "terraform_data" "datadog_agent_secrets" {
     var.cluster_name,
     local.datadog_operator_namespace,
     local.datadog_agent_keys_secret,
-    sha256(try(datadog_api_key.this["kubernetes-operator"].key, "")),
-    sha256(try(datadog_application_key.this["kubernetes-operator"].key, "")),
+    sha256(try(datadog_api_key.this["agent-installation"].key, "")),
+    sha256(try(datadog_application_key.this["agent-installation"].key, "")),
   ]
 
   provisioner "local-exec" {
@@ -125,8 +125,8 @@ resource "terraform_data" "datadog_agent_secrets" {
       CLUSTER_NAME = var.cluster_name
       NAMESPACE    = local.datadog_operator_namespace
       SECRET_NAME  = local.datadog_agent_keys_secret
-      DD_API_KEY   = try(datadog_api_key.this["kubernetes-operator"].key, null)
-      DD_APP_KEY   = try(datadog_application_key.this["kubernetes-operator"].key, null)
+      DD_API_KEY   = try(datadog_api_key.this["agent-installation"].key, null)
+      DD_APP_KEY   = try(datadog_application_key.this["agent-installation"].key, null)
     }
   }
 
