@@ -23,7 +23,7 @@ module "datadog_forwarder" {
 
   # Lambda function
   function_name = "${var.prefix}-${var.uid}-datadog-forwarder"
-  layer_version = "93" # default: "latest" #! 94 is broken due to python 3.14 upgrade: https://github.com/DataDog/terraform-aws-log-lambda-forwarder-datadog/pull/22
+  layer_version = "latest"
   # reserved_concurrency  = 10
   log_retention_in_days = 1
   dd_max_workers        = null
