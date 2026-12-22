@@ -81,6 +81,16 @@ module "datadog" {
 | `byoc_logs_ingress_endpoint` | DNS name of the BYOC Logs Ingress ALB. |
 | `byoc_logs_indexer_endpoint` | Internal Kubernetes service endpoint of the BYOC Logs indexer. |
 
+## Security notes
+
+The module is for short-lived labs, so some controls a long-lived account would want are off on purpose. Datadog's IaC scanner reports them; they are accepted:
+
+- **Keys are per lab.** Every API and application key is minted for the lab and revoked at destroy, and application keys carry the permissions of the user whose credentials the caller supplied until `scopes` are set.
+- **Buckets have no access logging or versioning.** The CloudTrail, CUR and Forwarder buckets hold a few days of lab data with `force_destroy = true` and expire it (one day for CloudTrail, four for CUR); versioning would only add noncurrent versions to delete.
+- **Secrets use the AWS-managed key, not a customer-managed one.** They are deleted with the lab (`recovery_window_in_days = 0`), and a customer-managed key would add a key whose own deletion waits at least seven days.
+- **The CloudTrail trail is regional, unencrypted with a customer key, and has no Insights or CloudWatch Logs delivery** (see `cloudtrail.tf` below).
+- **The install document takes the API key as a plain parameter** (see `agent.tf` below).
+
 # Terraform Implementation Details
 
 Why the configuration is shaped the way it is, file by file. There is a section for each file that needs one; a file without a section, such as `outputs.tf`, keeps only section headers and short notes in its code.
