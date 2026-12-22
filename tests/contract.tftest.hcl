@@ -54,8 +54,17 @@ run "accepts_a_published_site_parameter" {
   }
 }
 
-# Not tested: uk1.datadoghq.com and us2.ddog-gov.com, which the forwarder module's allowlist
-# omits; see readme.md "Terraform Implementation Details / tests / Tests pin datadog_site to
+run "rejects_a_govcloud_site" {
+  command = plan
+
+  variables {
+    datadog_site = "ddog-gov.com"
+  }
+
+  expect_failures = [var.datadog_site]
+}
+
+# Not tested: uk1.datadoghq.com, which the forwarder module's allowlist omits; see readme.md "Terraform Implementation Details / tests / Tests pin datadog_site to
 # datadoghq.com".
 
 ## server_os

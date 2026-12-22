@@ -66,7 +66,6 @@ variable "datadog_site" {
     condition = contains([
       "datadoghq.com", "us3.datadoghq.com", "us5.datadoghq.com",
       "datadoghq.eu", "uk1.datadoghq.com",
-      "ddog-gov.com", "us2.ddog-gov.com",
       "ap1.datadoghq.com", "ap2.datadoghq.com",
     ], var.datadog_site)
     error_message = "Must be a Datadog site parameter in domain form (e.g. datadoghq.com), not a region code (e.g. US1). Reference: https://docs.datadoghq.com/getting_started/site/#access-the-datadog-site"
