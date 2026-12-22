@@ -35,7 +35,7 @@ module "datadog" {
 }
 ```
 
-`datadog_site` is the only required input. `prefix` and `uid` default to `null` but name every resource (`<prefix>-<uid>-…`), so set both. The servers and cluster are the caller's: pass `create_server`, `server_os`, `cluster_enabled` and `cluster_name` to turn on the matching resources, and the reference-carrier variables under `variables.tf` below to order the module against the caller's cluster.
+`prefix`, `uid` and `datadog_site` are the required inputs. `prefix` and `uid` name every resource (`<prefix>-<uid>-…`), and neither accepts `null`, so a missing one is reported as a missing variable instead of failing inside a resource. The servers and cluster are the caller's: pass `create_server`, `server_os`, `cluster_enabled` and `cluster_name` to turn on the matching resources, and the reference-carrier variables under `variables.tf` below to order the module against the caller's cluster.
 
 ## Prerequisites
 

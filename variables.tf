@@ -7,12 +7,12 @@
 variable "prefix" {
   type        = string
   description = "Prefix of every resource name the module creates, as `<prefix>-<uid>-…`."
-  default     = null
+  nullable    = false
 }
 variable "uid" {
   type        = string
   description = "QuickLab Lab ID, the second part of every resource name."
-  default     = null
+  nullable    = false
 }
 variable "vpc_id" {
   type        = string

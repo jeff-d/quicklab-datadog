@@ -225,10 +225,9 @@ run "the_action_connection_follows_the_datadog_site" {
 
 ## Required and optional inputs
 #
-# datadog_site is the module's only required input; this run sets nothing but prefix, uid and the
-# site.
+# prefix, uid and datadog_site are the module's required inputs; this run sets nothing else.
 
-run "datadog_site_is_the_only_required_input" {
+run "prefix_uid_and_datadog_site_are_the_required_inputs" {
   command = plan
 
   assert {
