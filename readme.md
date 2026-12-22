@@ -192,6 +192,10 @@ A collector resolves `${secretsmanager:<name>}` when it starts, so the caller wr
 
 The CloudTrail bucket expires objects after one day and the CUR bucket after four (`expiration { days = 1 }` and `{ days = 4 }`). They are cost safeguards for a lab, not settings, and they are unrelated to each other and to BYOC Logs: the module has no input for either. The CloudTrail bucket is a destination: an S3 notification hands each object to the Forwarder as it lands, so nothing has to stay. The CUR bucket is a source that Datadog reads on its own schedule, and Datadog documents no lifecycle for it; its docs say data can take 48 to 72 hours to appear after a complete report is generated, and S3 rounds an expiry up to the next midnight UTC, so four days outlasts that window. The BYOC Logs bucket is different because its expiry is coupled to the index: `byoc_logs_retention` (default 7 days) sets both the index's retention settings and that bucket's lifecycle rule, so the two can't disagree.
 
+### Log file validation is on
+
+`enable_log_file_validation` is free (CloudTrail charges nothing for it; the bucket holds one small digest file an hour). The digest files go to `CloudTrail-Digest/` in the same bucket, and Datadog's documented Forwarder setup for CloudTrail triggers on every new object in the bucket, so the digest files are forwarded as logs too, about one an hour (the Forwarder recognises the `cloudtrail-digest` name when it assigns the log source). Because the bucket expires objects after one day, validation can only cover the last day. It is on because it costs nothing and the trail is meant to look like a trail a customer would set up; to keep the digest files out of Datadog, set `exclude_at_match` on the Forwarder to `CloudTrail-Digest`.
+
 ## costmanagement.tf
 
 ### The export's query names every column

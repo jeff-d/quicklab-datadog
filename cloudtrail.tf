@@ -18,6 +18,7 @@ resource "aws_cloudtrail" "this" {
   include_global_service_events = true
   is_multi_region_trail         = false
   is_organization_trail         = false
+  enable_log_file_validation    = true
   insight_selector { insight_type = "ApiCallRateInsight" }
   insight_selector { insight_type = "ApiErrorRateInsight" }
   tags = merge(var.cloud_resource_tags, { Name = "${var.prefix}-${var.uid}-trail" })
