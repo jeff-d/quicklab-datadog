@@ -19,7 +19,7 @@ module "datadog_forwarder" {
   dd_port   = var.enable_byoc_logs ? "80" : null
   dd_no_ssl = var.enable_byoc_logs ? "true" : null
 
-  dd_forwarder_bucket_name = "${var.prefix}-${var.uid}-${local.module}-forwarder-${data.aws_region.current.region}" #? how to treat as a prefix to avoid name-collision provision failures
+  dd_forwarder_bucket_name = "${var.prefix}-${var.uid}-${local.module}-forwarder-${data.aws_region.current.region}"
 
   # Lambda function
   function_name = "${var.prefix}-${var.uid}-datadog-forwarder"
