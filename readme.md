@@ -123,6 +123,10 @@ The monitor fires when an Agent install event appears, and its query groups by h
 
 The monitor triggers the workflow with the new Agent's hostname, and the Fleet deployment's `filter_query` targets that host. The input has no default, so a trigger that omits it fails instead of deploying to a placeholder host name that matches nothing. Datadog enforces it: a run started through the API without the hostname ends as `Invalid inputs` and never reaches the deployment step, which a live lab confirmed. The contract test `the_config_workflow_requires_the_agent_hostname` pins that the input carries no `defaultValue`.
 
+### One lab per Datadog org
+
+The config workflow's name and handle (`manage-datadog-agent-config`) and the monitor's name are fixed, unlike every other Datadog resource, which is named `<prefix>-<uid>-…`. The module therefore supports one lab at a time per Datadog org. Datadog documents a workflow's handle as a unique identifier, so a second lab either fails to create its workflow or shares the first lab's; its monitor matches every Agent install in the org, and each match is a workflow run, which is billed; and destroying the first lab removes the handle the others use. The intent is one lab per org, so the module keeps the fixed names and documents the limit. Scoping the workflow, its handle and the monitor to the lab is tracked on a backlog card.
+
 ### The action connection
 
 The workflow calls Datadog's API through `datadog_action_connection.datadog`, a Datadog connection built from the `workflow-automation` keys with `datacenter` set to `var.datadog_site`. The HTTP request action takes that connection and adds the credentials to the request itself, so the step carries no authentication headers. It replaced an HTTP connection that needed a `token_auth` block with two secret tokens and three headers, and `ignore_changes = [http]` to hide a plan diff that never settled. The `datadog` connection type needs provider 4.16 or later.
