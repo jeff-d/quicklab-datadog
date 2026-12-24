@@ -7,7 +7,7 @@
 # Real apply and destroy against a sandbox AWS account and a real Datadog org.
 #
 # The integration- filename prefix is what puts a file in this suite, and providers read AWS_* and
-# DD_* from the environment;
+# DD_* from the environment, and the uid from TF_VAR_uid;
 # see readme.md "Terraform Implementation Details / tests / The integration suite".
 
 provider "aws" {}
@@ -18,7 +18,6 @@ provider "helm" {}
 
 variables {
   prefix       = "qltest"
-  uid          = "ci01"
   datadog_site = "datadoghq.com"
 
   # The basic shape: cluster, server and BYOC components off, so only what the module builds
