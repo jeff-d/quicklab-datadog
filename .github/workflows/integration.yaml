@@ -72,3 +72,11 @@ jobs:
       - name: Terraform Test
         timeout-minutes: 20
         run: terraform test -no-color -verbose $(ls tests/integration-*.tftest.hcl | sed 's|^|-filter=|')
+
+      - name: Delete Forwarder Log Group
+        if: always()
+        timeout-minutes: 6
+        run: |
+          [ -n "$TF_VAR_uid" ] || exit 0
+          sleep 180
+          aws logs delete-log-group --log-group-name "/aws/lambda/qltest-${TF_VAR_uid}-datadog-forwarder" || echo "Forwarder log group not deleted (it may not exist)"

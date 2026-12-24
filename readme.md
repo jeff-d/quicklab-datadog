@@ -508,6 +508,10 @@ The test file doesn't set `uid`, so the workflow chooses one for every run: four
 
 The step times out after 20 minutes, inside the job's 30. A step timeout fails only that step, so the steps after it that run `if: always()` still run; a job timeout cancels the whole job and skips everything except `if: cancelled()` and `if: always()` steps, and gives those no time budget of their own. It helps with a hang, not with a run cancelled by hand.
 
+### The Forwarder's log group is deleted after the run
+
+The last step waits three minutes and deletes `/aws/lambda/qltest-<uid>-datadog-forwarder`. The destroy removes that log group, but CloudWatch Logs creates a group again when something publishes to it afterwards, and the Forwarder's last invocations log some minutes after the destroy. With a fixed uid that left a group behind, and the next run failed with `ResourceAlreadyExistsException` (2026-12-03); with a uid per run it would leave one empty group per run, for good. The wait is a guess at the lag, not a measurement, so a group that appears later than that still leaks. The step runs `if: always()` and does nothing when no uid was chosen.
+
 ### test.yaml runs on every push and on pull requests from forks
 
 A same-repository pull request already got a push event for the same commit, so testing it again would run the suite twice; a fork's push never reaches this repository, so the pull request is the only chance to test a fork's change. The condition matters only if the repository is forked, and it is harmless if nobody does.
