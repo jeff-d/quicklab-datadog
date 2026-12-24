@@ -486,6 +486,8 @@ The original `server_os` condition, `can(contains([...], var.server_os))`, was v
 
 The runs are ordered on purpose. The live-API check goes first because it needs no infrastructure, only the API, and it is the assertion most likely to fail for reasons outside this repository. The apply follows; naming `cloudtrail` as a log source there creates a real trail, the one resource whose creation depends on an input, and the chunking arithmetic runs against the live permission list, where it is subject to Datadog adding permissions over time (the unit test proves the algorithm on synthetic input, this proves it on the input that ships). A second apply with no input change must then be a no-op, the cheapest way to catch a resource that reports drift on every run, which is invisible in a single apply and turns every later plan in a consuming repository into noise.
 
+One leftover nothing here can remove is the AWS integration's external ID: Datadog's API can generate one but not list or delete it, `terraform destroy` only drops it from state, and an ID that isn't used to create an account within 48 hours expires, so it is a known and harmless leftover.
+
 ## .github/workflows
 
 ### Two workflows
@@ -498,7 +500,7 @@ Every action is pinned to a full commit SHA with its release tag in a comment (`
 
 ### The integration suite runs one at a time and is never cancelled
 
-Its concurrency group isn't keyed on the ref, and `cancel-in-progress` is false. The suite creates a live AWS account integration and a Cost and Usage Report export in a shared sandbox account, so two runs must never overlap, and a cancelled run would leak whatever it had created before its destroy step. Both differ from `test.yaml`, whose runs are independent and safe to cancel.
+Its concurrency group isn't keyed on the ref, and `cancel-in-progress` is false. The suite creates a live AWS account integration and a Cost and Usage Report export in a shared sandbox account, so two runs must never overlap, and a cancelled run can leak whatever it had created. `terraform test` tears down after one interrupt, but a cancelled GitHub Actions step gets SIGINT, then SIGTERM a few seconds later, then is killed, and a killed Terraform process takes its in-memory state with it; Terraform's own cleanup is best effort for the same reason. That is why a run ends with the log group deletion and the leftover check, which run `if: always()` and so run after a cancel too. Whether they finish inside the cancellation window, and what a cancel leaves behind, has not been verified yet. Both differ from `test.yaml`, whose runs are independent and safe to cancel.
 
 ### Each integration run picks its own uid
 

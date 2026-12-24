@@ -67,7 +67,7 @@ jobs:
         run: echo "TF_VAR_uid=$(openssl rand -hex 2)" >> "$GITHUB_ENV"
 
       # Globbed, so a new integration file needs no workflow edit. terraform test destroys what it
-      # created, even after a failed run. See readme.md "Terraform Implementation Details /
+      # created, even after a failed run, but not reliably after a cancel. See readme.md "Terraform Implementation Details /
       # .github/workflows / The test filters are globbed".
       - name: Terraform Test
         timeout-minutes: 20
