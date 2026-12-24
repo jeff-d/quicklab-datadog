@@ -504,6 +504,10 @@ Its concurrency group isn't keyed on the ref, and `cancel-in-progress` is false.
 
 The test file doesn't set `uid`, so the workflow chooses one for every run: four random hex characters (`openssl rand -hex 2`), the same shape as a QuickLab uid, so no name the module derives from it changes length. A resource that outlives a failed run can then never collide with the next run's, which a fixed uid let happen (a leftover log group failed every run until it was deleted by hand), and a rerun of the same workflow run gets a new uid too.
 
+### The Terraform Test step has its own timeout
+
+The step times out after 20 minutes, inside the job's 30. A step timeout fails only that step, so the steps after it that run `if: always()` still run; a job timeout cancels the whole job and skips everything except `if: cancelled()` and `if: always()` steps, and gives those no time budget of their own. It helps with a hang, not with a run cancelled by hand.
+
 ### test.yaml runs on every push and on pull requests from forks
 
 A same-repository pull request already got a push event for the same commit, so testing it again would run the suite twice; a fork's push never reaches this repository, so the pull request is the only chance to test a fork's change. The condition matters only if the repository is forked, and it is harmless if nobody does.

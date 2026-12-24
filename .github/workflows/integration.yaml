@@ -70,4 +70,5 @@ jobs:
       # created, even after a failed run. See readme.md "Terraform Implementation Details /
       # .github/workflows / The test filters are globbed".
       - name: Terraform Test
+        timeout-minutes: 20
         run: terraform test -no-color -verbose $(ls tests/integration-*.tftest.hcl | sed 's|^|-filter=|')
