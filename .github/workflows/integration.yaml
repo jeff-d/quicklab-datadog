@@ -80,3 +80,42 @@ jobs:
           [ -n "$TF_VAR_uid" ] || exit 0
           sleep 180
           aws logs delete-log-group --log-group-name "/aws/lambda/qltest-${TF_VAR_uid}-datadog-forwarder" || echo "Forwarder log group not deleted (it may not exist)"
+
+      - name: Check For Leftovers
+        if: always()
+        timeout-minutes: 4
+        run: |
+          [ -n "$TF_VAR_uid" ] || exit 0
+          set -o pipefail
+          P="qltest-${TF_VAR_uid}"
+          found=0
+          leftovers() {
+            local what="$1"; shift
+            local out
+            out=$("$@") || { echo "::error::Could not check $what"; found=1; return; }
+            if [ -n "$out" ] && [ "$out" != "None" ]; then
+              echo "::error::Left behind, $what: $out"
+              found=1
+            fi
+          }
+          dd_get() {
+            curl -fsS "$DD_HOST/api/v2/$1" -H "DD-API-KEY: $DD_API_KEY" -H "DD-APPLICATION-KEY: $DD_APP_KEY"
+          }
+          dd_keys() { dd_get "$1?filter=$P&page%5Bsize%5D=100" | jq -r '.data[].attributes.name'; }
+          dd_aws_accounts() {
+            dd_get "integration/aws/accounts" |
+              jq -r --arg p "$P" '.data[] | select((.attributes.auth_config.role_name // "") | contains($p)) | .attributes.aws_account_id'
+          }
+          leftovers "IAM roles" aws iam list-roles --query "Roles[?contains(RoleName, '$P')].RoleName" --output text
+          leftovers "IAM policies" aws iam list-policies --scope Local --query "Policies[?contains(PolicyName, '$P')].PolicyName" --output text
+          leftovers "S3 buckets" aws s3api list-buckets --query "Buckets[?contains(Name, '$P')].Name" --output text
+          leftovers "Lambda functions" aws lambda list-functions --query "Functions[?contains(FunctionName, '$P')].FunctionName" --output text
+          leftovers "log groups" aws logs describe-log-groups --log-group-name-pattern "$P" --query "logGroups[].logGroupName" --output text
+          leftovers "secrets" aws secretsmanager list-secrets --query "SecretList[?contains(Name, '$P')].Name" --output text
+          leftovers "scheduler schedules" aws scheduler list-schedules --name-prefix "$P" --query "Schedules[].Name" --output text
+          leftovers "CloudTrail trails" aws cloudtrail describe-trails --query "trailList[?contains(Name, '$P')].Name" --output text
+          leftovers "Cost and Usage Report exports" aws bcm-data-exports list-exports --region us-east-1 --query "Exports[?contains(ExportName, '$P')].ExportName" --output text
+          leftovers "Datadog API keys" dd_keys api_keys
+          leftovers "Datadog application keys" dd_keys application_keys
+          leftovers "Datadog AWS integration accounts" dd_aws_accounts
+          exit "$found"

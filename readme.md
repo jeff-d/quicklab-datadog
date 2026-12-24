@@ -512,6 +512,10 @@ The step times out after 20 minutes, inside the job's 30. A step timeout fails o
 
 The last step waits three minutes and deletes `/aws/lambda/qltest-<uid>-datadog-forwarder`. The destroy removes that log group, but CloudWatch Logs creates a group again when something publishes to it afterwards, and the Forwarder's last invocations log some minutes after the destroy. With a fixed uid that left a group behind, and the next run failed with `ResourceAlreadyExistsException` (2026-12-03); with a uid per run it would leave one empty group per run, for good. The wait is a guess at the lag, not a measurement, so a group that appears later than that still leaks. The step runs `if: always()` and does nothing when no uid was chosen.
 
+### A leftover check ends every run
+
+The last step, `if: always()`, lists what the run may have left in AWS and Datadog, matching `qltest-<uid>` anywhere in the name, and fails the job if anything is there, so a leak shows as a red run instead of surfacing as a collision or a bill. For AWS it looks at IAM roles and policies, S3 buckets, Lambda functions, log groups, secrets, EventBridge Scheduler schedules, CloudTrail trails and Cost and Usage Report exports; for Datadog, API keys, application keys and AWS integration accounts (by role name). A check that can't run fails the step too, so a missing permission can't pass as "nothing left". It reports and deletes nothing: a leak is removed by hand, from the names the step prints. The Cost and Usage Report export is why this matters most: an account can have five, the limit can't be raised, and a few leaked exports make every later run fail. It doesn't see what the name doesn't carry (an application key registration, the external ID below) or a secret waiting out its deletion window.
+
 ### test.yaml runs on every push and on pull requests from forks
 
 A same-repository pull request already got a push event for the same commit, so testing it again would run the suite twice; a fork's push never reaches this repository, so the pull request is the only chance to test a fork's change. The condition matters only if the repository is forked, and it is harmless if nobody does.
