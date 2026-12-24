@@ -63,6 +63,9 @@ jobs:
       - name: Terraform Init
         run: terraform init -backend=false
 
+      - name: Choose Test UID
+        run: echo "TF_VAR_uid=$(openssl rand -hex 2)" >> "$GITHUB_ENV"
+
       # Globbed, so a new integration file needs no workflow edit. terraform test destroys what it
       # created, even after a failed run. See readme.md "Terraform Implementation Details /
       # .github/workflows / The test filters are globbed".

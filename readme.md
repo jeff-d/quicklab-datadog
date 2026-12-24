@@ -500,6 +500,10 @@ Every action is pinned to a full commit SHA with its release tag in a comment (`
 
 Its concurrency group isn't keyed on the ref, and `cancel-in-progress` is false. The suite creates a live AWS account integration and a Cost and Usage Report export in a shared sandbox account, so two runs must never overlap, and a cancelled run would leak whatever it had created before its destroy step. Both differ from `test.yaml`, whose runs are independent and safe to cancel.
 
+### Each integration run picks its own uid
+
+The test file doesn't set `uid`, so the workflow chooses one for every run: four random hex characters (`openssl rand -hex 2`), the same shape as a QuickLab uid, so no name the module derives from it changes length. A resource that outlives a failed run can then never collide with the next run's, which a fixed uid let happen (a leftover log group failed every run until it was deleted by hand), and a rerun of the same workflow run gets a new uid too.
+
 ### test.yaml runs on every push and on pull requests from forks
 
 A same-repository pull request already got a push event for the same commit, so testing it again would run the suite twice; a fork's push never reaches this repository, so the pull request is the only chance to test a fork's change. The condition matters only if the repository is forked, and it is harmless if nobody does.
