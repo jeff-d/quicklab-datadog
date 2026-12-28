@@ -34,13 +34,8 @@ resource "aws_ssm_association" "server_install" {
   }
 
   lifecycle {
-    replace_triggered_by = [datadog_api_key.this["agent-installation"].key, terraform_data.datadog_tags]
+    replace_triggered_by = [datadog_api_key.this["agent-installation"].key]
   }
-}
-
-# store datadog tags values in a resource to use with lifecycle replacement logic for the aws_ssm_association
-resource "terraform_data" "datadog_tags" {
-  input = var.datadog_tags
 }
 
 resource "aws_ssm_association" "datadog_agent_byoc_logs" {
