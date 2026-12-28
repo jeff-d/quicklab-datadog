@@ -35,6 +35,7 @@ resource "aws_ssm_association" "server_install" {
 
   lifecycle {
     replace_triggered_by = [datadog_api_key.this["agent-installation"].key]
+    ignore_changes       = [parameters["tags"]]
   }
 }
 
