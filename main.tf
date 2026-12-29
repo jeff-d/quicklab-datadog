@@ -17,35 +17,46 @@ locals {
 
   quicklab_cluster_enabled = var.cluster_enabled # the caller's flag, not derived from cluster_name
 
-  datadog_secrets = {
-    api_keys = concat(["agent-installation", "workflow-automation", "log-forwarder"], var.enable_byoc_logs ? ["byoc-logs"] : [], local.cluster_agent ? ["kubernetes-operator"] : [])
-    app_keys = concat(["workflow-automation"], local.cluster_agent ? ["agent-installation"] : [], local.quicklab_cluster_enabled ? ["kubernetes-operator"] : []) # BYOC logs reads the kubernetes-operator application key during deregistration
+  datadog_api_keys = {
+    for k, v in {
+      agent-installation  = { remote_config = true }
+      workflow-automation = {}
+      log-forwarder       = {}
+      byoc-logs           = { enabled = var.enable_byoc_logs }
+      kubernetes-operator = { enabled = local.cluster_agent, remote_config = true }
+    } : k => merge({ enabled = true, remote_config = false }, v) if try(v.enabled, true)
+  }
+
+  datadog_app_keys = {
+    for k, v in {
+      workflow-automation = { actions = true, scopes = ["agent_upgrade_write", "fleet_policies_write", "cloud_cost_management_read"] }
+      agent-installation  = { enabled = local.cluster_agent, scopes = ["timeseries_query"] }
+      kubernetes-operator = { enabled = local.quicklab_cluster_enabled, scopes = ["remote_configuration_read", "logs_read_data", "logs_modify_indexes"] } # BYOC logs reads this key during deregistration
+    } : k => merge({ enabled = true, actions = false }, v) if try(v.enabled, true)
   }
 }
 
 resource "datadog_api_key" "this" {
-  for_each                   = toset(local.datadog_secrets.api_keys)
-  name                       = "${var.prefix}-${var.uid}-${each.value}"
-  remote_config_read_enabled = true
+  for_each                   = local.datadog_api_keys
+  name                       = "${var.prefix}-${var.uid}-${each.key}"
+  remote_config_read_enabled = each.value.remote_config
 }
 
 resource "datadog_application_key" "this" {
-  for_each = toset(local.datadog_secrets.app_keys)
-  name     = "${var.prefix}-${var.uid}-${each.value}"
-
-  # add scopes to restrict user permissions
-  # scopes = [] 
+  for_each = local.datadog_app_keys
+  name     = "${var.prefix}-${var.uid}-${each.key}"
+  scopes   = each.value.scopes
 }
 
 resource "datadog_app_key_registration" "this" {
-  for_each = toset(local.datadog_secrets.app_keys)
-  id       = datadog_application_key.this[each.value].id
+  for_each = { for k, v in local.datadog_app_keys : k => v if v.actions }
+  id       = datadog_application_key.this[each.key].id
 }
 
 module "datadog_secrets" {
   for_each = merge(
-    { for name in local.datadog_secrets.api_keys : "api-key-${name}" => name },
-    { for name in local.datadog_secrets.app_keys : "app-key-${name}" => name }
+    { for name in keys(local.datadog_api_keys) : "api-key-${name}" => name },
+    { for name in keys(local.datadog_app_keys) : "app-key-${name}" => name }
   )
   source  = "terraform-aws-modules/secrets-manager/aws"
   version = "~> 2.1.0"

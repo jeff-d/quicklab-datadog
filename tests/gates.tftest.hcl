@@ -38,6 +38,26 @@ run "cluster_enabled_adds_the_operator" {
   }
 
   assert {
+    condition     = keys(datadog_app_key_registration.this) == ["workflow-automation"]
+    error_message = "Enabling the cluster should not register the agent-installation or kubernetes-operator application keys for Datadog Actions, got: ${join(", ", keys(datadog_app_key_registration.this))}"
+  }
+
+  assert {
+    condition     = [for k, v in datadog_api_key.this : k if v.remote_config_read_enabled] == ["agent-installation", "kubernetes-operator"]
+    error_message = "Remote Configuration should be on only for the keys the Agents and the Operator use, got: ${join(", ", [for k, v in datadog_api_key.this : k if v.remote_config_read_enabled])}"
+  }
+
+  assert {
+    condition     = alltrue([for k, v in datadog_application_key.this : length(v.scopes) > 0])
+    error_message = "Every application key must carry scopes; a key without them has the full access of its owner."
+  }
+
+  assert {
+    condition     = datadog_application_key.this["kubernetes-operator"].scopes == toset(["remote_configuration_read", "logs_read_data", "logs_modify_indexes"])
+    error_message = "The kubernetes-operator application key needs Remote Configuration read, and BYOC Logs' deregistration needs logs_read_data to list and logs_modify_indexes to delete."
+  }
+
+  assert {
     condition     = length(helm_release.datadog_operator) == 1
     error_message = "Enabling the cluster should deploy the Datadog Operator."
   }
@@ -153,6 +173,11 @@ run "byoc_without_cluster_mints_key_but_builds_nothing" {
   assert {
     condition     = contains(keys(datadog_api_key.this), "byoc-logs")
     error_message = "The BYOC Logs API key is gated only on enable_byoc_logs."
+  }
+
+  assert {
+    condition     = !datadog_api_key.this["byoc-logs"].remote_config_read_enabled
+    error_message = "The BYOC Logs API key only sends logs; Remote Configuration should be off for it."
   }
 
   assert {

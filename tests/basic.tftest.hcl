@@ -40,8 +40,23 @@ run "basic_build" {
   }
 
   assert {
-    condition     = length(datadog_app_key_registration.this) == length(datadog_application_key.this)
-    error_message = "Every application key must be registered for use by Datadog Actions."
+    condition     = keys(datadog_app_key_registration.this) == ["workflow-automation"]
+    error_message = "Only the workflow-automation application key is registered for Datadog Actions, got: ${join(", ", keys(datadog_app_key_registration.this))}"
+  }
+
+  assert {
+    condition     = [for k, v in datadog_api_key.this : k if v.remote_config_read_enabled] == ["agent-installation"]
+    error_message = "Remote Configuration should be on only for the key the Agents install with, got: ${join(", ", [for k, v in datadog_api_key.this : k if v.remote_config_read_enabled])}"
+  }
+
+  assert {
+    condition     = alltrue([for k, v in datadog_application_key.this : length(v.scopes) > 0])
+    error_message = "Every application key must carry scopes; a key without them has the full access of its owner."
+  }
+
+  assert {
+    condition     = datadog_application_key.this["workflow-automation"].scopes == toset(["agent_upgrade_write", "fleet_policies_write", "cloud_cost_management_read"])
+    error_message = "The workflow-automation application key should carry the Fleet and Cloud Cost Management scopes only, got: ${join(", ", datadog_application_key.this["workflow-automation"].scopes)}"
   }
 
   # Each key, api and app alike, gets exactly one Secrets Manager secret.
