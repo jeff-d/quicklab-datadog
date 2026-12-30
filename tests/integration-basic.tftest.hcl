@@ -102,6 +102,11 @@ run "basic_build_applies" {
     condition     = strcontains(aws_s3_bucket_policy.trail[0].policy, "aws:SecureTransport")
     error_message = "The CloudTrail bucket policy should deny requests that don't use TLS."
   }
+
+  assert {
+    condition     = length(regexall("\"aws:SourceArn\":\\s*\"${aws_cloudtrail.this[0].arn}\"", aws_s3_bucket_policy.trail[0].policy)) == 2
+    error_message = "Both of CloudTrail's Allow statements should name this trail as aws:SourceArn."
+  }
 }
 
 # A second apply with no input change must be a no-op, which catches a resource that reports drift
