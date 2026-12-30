@@ -6,7 +6,7 @@
 
 module "datadog_forwarder" {
   source  = "DataDog/log-lambda-forwarder-datadog/aws"
-  version = "~> 1.0"
+  version = "~> 2.0"
   tags    = var.cloud_resource_tags # tag the AWS resources this module creates
 
   # Parameters reference: https://docs.datadoghq.com/logs/guide/forwarder/?tab=manual#parameters
@@ -18,8 +18,6 @@ module "datadog_forwarder" {
   dd_url    = var.enable_byoc_logs ? try(data.aws_lb.byoc_logs_ingress[0].dns_name, null) : null
   dd_port   = var.enable_byoc_logs ? "80" : null
   dd_no_ssl = var.enable_byoc_logs ? "true" : null
-
-  dd_forwarder_bucket_name = "${var.prefix}-${var.uid}-${local.module}-forwarder-${data.aws_region.current.region}"
 
   # Lambda function
   function_name = "${var.prefix}-${var.uid}-datadog-forwarder"
@@ -52,7 +50,6 @@ module "datadog_forwarder" {
 
   # tag 'fetching' is done by the Forwarder during transmission (increases Forwarder overhead)
   # dd_fetch_lambda_tags         = false
-  dd_fetch_step_functions_tags = true
 
   dd_step_functions_trace_enabled = true
 

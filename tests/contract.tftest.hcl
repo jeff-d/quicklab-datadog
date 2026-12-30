@@ -64,8 +64,18 @@ run "rejects_a_govcloud_site" {
   expect_failures = [var.datadog_site]
 }
 
-# Not tested: uk1.datadoghq.com, which the forwarder module's allowlist omits; see readme.md "Terraform Implementation Details / tests / Tests pin datadog_site to
-# datadoghq.com".
+run "accepts_the_uk1_site" {
+  command = plan
+
+  variables {
+    datadog_site = "uk1.datadoghq.com"
+  }
+
+  assert {
+    condition     = length(aws_iam_role.datadog_aws_integration.name) > 0
+    error_message = "uk1.datadoghq.com is a published site and the forwarder module accepts it from 2.0.2, so it should plan cleanly."
+  }
+}
 
 ## server_os
 

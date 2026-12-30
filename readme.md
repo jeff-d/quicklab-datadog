@@ -291,6 +291,12 @@ HTTPS is not an easy swap. A listener needs a certificate whose name matches the
 
 With `observability_collector = "ddagent"` (`local.cluster_agent`), this installs the Datadog Operator and a `DatadogAgent` rendered from `templates/DatadogAgent-deployment.tftpl`.
 
+### The Forwarder module's 2.x line and its unnamed bucket
+
+The module requests `~> 2.0` (2.2.0 when checked on 2026-12-30). 2.0.0 removed Step Functions tag enrichment, so `dd_fetch_step_functions_tags` is no longer set (`dd_step_functions_trace_enabled` stays); nothing in this module or in QuickLab creates a Step Functions state machine, so no lab loses anything by it. Every other input `forwarder.tf` sets still exists in 2.2.0.
+
+`dd_forwarder_bucket_name` isn't set, so the module passes `bucket = null` and AWS generates a unique name for the bucket that holds failed deliveries. A fixed name (`<prefix>-<uid>-datadog-forwarder-<region>`) could collide after an interrupted destroy, a generated one can't, and the `forwarder_bucket_name` output reports the name from the module, so nothing else builds it. The module's other buckets use `bucket_prefix`; the BYOC Logs bucket still has a fixed name.
+
 ### The Operator and BYOC Logs charts float on the newest stable release
 
 `local.datadog_operator_helm_chart_version` is the newest entry in `https://helm.datadoghq.com/index.yaml` (`data.http.datadog_helm_index`, shared with BYOC Logs) that isn't a prerelease, with no fallback. The floor is Operator 1.26, the first that manages the Datadog CSI driver, which single-step instrumentation's `csi` injection mode needs. Floating means a change to the `DatadogAgent` schema shows up at apply: Operator 1.31 removed `features.serviceDiscovery.networkStats`, and the API server rejected the old manifest under strict decoding.
@@ -466,7 +472,7 @@ The provider types attributes like `logs_config.lambda_forwarder.sources` as `li
 
 ### Tests pin datadog_site to datadoghq.com
 
-The forwarder module carries its own `dd_site` allowlist. In the 1.x line this module requests (`~> 1.0`, which resolves to 1.4.4) it omits `uk1.datadoghq.com`, which Datadog publishes and this module's validation accepts, and `module "datadog_forwarder"` is ungated, so a plan with that site fails inside the dependency. Upstream added it ([pull request 56](https://github.com/DataDog/terraform-aws-log-lambda-forwarder-datadog/pull/56) in v2.0.2, and `us2.ddog-gov.com` in [57](https://github.com/DataDog/terraform-aws-log-lambda-forwarder-datadog/pull/57), which matters only if GovCloud support is added), but 2.x is a major release that removed `dd_fetch_step_functions_tags`, which this module sets, so the fix arrives with the forwarder version bump. Tests pin a site that is valid in both lists so no test outcome depends on the discrepancy, and none asserts that `uk1.datadoghq.com` plans cleanly, which would couple this repository's CI to the forwarder version.
+The forwarder module carries its own `dd_site` allowlist, and `module "datadog_forwarder"` is ungated, so a site it rejects fails the plan inside the dependency. The 1.x line this module used to request (resolving to 1.4.4) omitted `uk1.datadoghq.com`, which Datadog publishes and this module's validation accepts; upstream added it in v2.0.2 ([pull request 56](https://github.com/DataDog/terraform-aws-log-lambda-forwarder-datadog/pull/56)), together with `us2.ddog-gov.com` ([57](https://github.com/DataDog/terraform-aws-log-lambda-forwarder-datadog/pull/57)), which matters only if GovCloud support is added (this module's validation rejects it today). The module now requests `~> 2.0`, so `accepts_the_uk1_site` in `tests/contract.tftest.hcl` plans that site. Every other test still pins `datadoghq.com`, so no other outcome depends on the forwarder's list.
 
 ### What the mocked tests cannot see
 
