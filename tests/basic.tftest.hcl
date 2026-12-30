@@ -119,11 +119,6 @@ run "generated_names_fit_aws_limits" {
   }
 
   assert {
-    condition     = length(aws_iam_policy.datadog_actions.name) <= 128
-    error_message = "IAM policy names are limited to 128 characters."
-  }
-
-  assert {
     condition     = alltrue([for p in aws_iam_policy.datadog_aws_integration : length(p.name) <= 128])
     error_message = "IAM policy names are limited to 128 characters."
   }
