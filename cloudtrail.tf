@@ -91,6 +91,27 @@ data "aws_iam_policy_document" "trail_bucket_policy" {
       values   = ["bucket-owner-full-control"]
     }
   }
+
+  statement {
+    sid     = "DenyInsecureTransport"
+    effect  = "Deny"
+    actions = ["s3:*"]
+    resources = [
+      aws_s3_bucket.trail[0].arn,
+      "${aws_s3_bucket.trail[0].arn}/*"
+    ]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+
+    condition {
+      test     = "Bool"
+      variable = "aws:SecureTransport"
+      values   = ["false"]
+    }
+  }
 }
 
 resource "aws_s3_bucket_policy" "trail" {

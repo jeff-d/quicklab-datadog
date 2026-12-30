@@ -92,6 +92,16 @@ run "basic_build_applies" {
     condition     = aws_bcmdataexports_export.datadog_cur.arn != ""
     error_message = "The Cost and Usage Report export should be created."
   }
+
+  assert {
+    condition     = strcontains(aws_s3_bucket_policy.cur.policy, "aws:SecureTransport")
+    error_message = "The CUR bucket policy should deny requests that don't use TLS."
+  }
+
+  assert {
+    condition     = strcontains(aws_s3_bucket_policy.trail[0].policy, "aws:SecureTransport")
+    error_message = "The CloudTrail bucket policy should deny requests that don't use TLS."
+  }
 }
 
 # A second apply with no input change must be a no-op, which catches a resource that reports drift
