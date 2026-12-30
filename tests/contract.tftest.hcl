@@ -233,11 +233,13 @@ run "the_action_connection_follows_the_datadog_site" {
   command = plan
 
   variables {
-    datadog_site = "us3.datadoghq.com"
+    datadog_site  = "us3.datadoghq.com"
+    create_server = true
+    server_os     = ["linux"]
   }
 
   assert {
-    condition     = datadog_action_connection.datadog.datadog.api_key.datacenter == "us3.datadoghq.com"
+    condition     = datadog_action_connection.datadog[0].datadog.api_key.datacenter == "us3.datadoghq.com"
     error_message = "The Datadog action connection's datacenter should be the module's datadog_site."
   }
 }

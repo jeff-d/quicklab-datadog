@@ -90,6 +90,11 @@ run "basic_build_creates_no_component_resources" {
   }
 
   assert {
+    condition     = length(datadog_action_connection.datadog) == 0
+    error_message = "The Datadog action connection holds the workflow keys and only the server Agent workflow uses it, so it requires a server Agent."
+  }
+
+  assert {
     condition     = length(aws_cloudtrail.this) == 0
     error_message = "A trail is only created when \"cloudtrail\" is in autosubscribe_log_sources."
   }

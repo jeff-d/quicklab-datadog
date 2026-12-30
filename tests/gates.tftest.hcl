@@ -269,6 +269,11 @@ run "server_with_otelcol_skips_agent_installation" {
     condition     = length(aws_ssm_association.datadog_agent_log_permissions) == 0
     error_message = "observability_collector = \"otelcol\" should suppress the log-permissions association too."
   }
+
+  assert {
+    condition     = length(datadog_action_connection.datadog) == 0
+    error_message = "observability_collector = \"otelcol\" should suppress the action connection that only the server Agent workflow uses."
+  }
 }
 
 # The log-tailing association's gate must match its ingress data source's gate; the pair of runs

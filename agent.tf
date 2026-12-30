@@ -96,9 +96,10 @@ resource "aws_ssm_association" "datadog_agent_log_permissions" {
 }
 
 # enable Workflows to work with the Datadog API
-# workaround: the Actions catalog has no Fleet Automation actions, so the workflow calls the API through the HTTP request action
+# the Actions catalog has no Fleet Automation actions, so the workflow calls the API through the HTTP request action
 resource "datadog_action_connection" "datadog" {
-  name = "${var.prefix}-${var.uid}-actions-${local.module}-datadog"
+  count = local.server_agent ? 1 : 0
+  name  = "${var.prefix}-${var.uid}-actions-${local.module}-datadog"
 
   datadog {
     api_key {
@@ -122,8 +123,8 @@ resource "datadog_workflow_automation" "agent_config" {
 
       connectionEnvs = [{
         connections = [{
-          connectionId = datadog_action_connection.datadog.id
-          label        = datadog_action_connection.datadog.name
+          connectionId = datadog_action_connection.datadog[0].id
+          label        = datadog_action_connection.datadog[0].name
         }]
         env = "default"
       }]
@@ -150,7 +151,7 @@ resource "datadog_workflow_automation" "agent_config" {
       steps = [
         {
           actionId        = "com.datadoghq.http.request"
-          connectionLabel = datadog_action_connection.datadog.name
+          connectionLabel = datadog_action_connection.datadog[0].name
           name            = "Create_Fleet_Automation_Deployment" # step names: unique, alphanumerics and underscores, no leading digit
           parameters = [
             {
