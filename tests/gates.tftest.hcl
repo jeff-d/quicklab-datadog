@@ -145,6 +145,11 @@ run "byoc_with_cluster_adds_byoc_logs" {
   }
 
   assert {
+    condition     = random_password.byoc_logs_db[0].length == 24
+    error_message = "The BYOC Logs database password should be 24 characters, not the 8 RDS allows as a minimum, got: ${random_password.byoc_logs_db[0].length}"
+  }
+
+  assert {
     condition     = length(aws_eks_pod_identity_association.byoc_logs) == 1
     error_message = "BYOC Logs's service account needs a Pod Identity association to reach S3."
   }
