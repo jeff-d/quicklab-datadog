@@ -13,6 +13,7 @@ resource "aws_ssm_association" "server_install" {
   for_each         = local.server_agent ? toset(var.server_os) : []
   name             = "arn:${data.aws_partition.current.partition}:ssm:${data.aws_region.current.region}:865078226113:document/datadog-agent-installation-${each.value}"
   association_name = "datadog-agent-installation-${each.value}_${var.prefix}-${var.uid}"
+  tags             = var.cloud_resource_tags
   parameters = merge(
     {
       action = "InstallOrUpgrade"                                        # no default action specified for Windows document
@@ -43,6 +44,7 @@ resource "aws_ssm_association" "datadog_agent_byoc_logs" {
   count            = local.quicklab_cluster_enabled && local.server_agent && var.enable_byoc_logs && contains(var.server_os, "linux") ? 1 : 0
   name             = "AWS-RunShellScript"
   association_name = "datadog-agent-byoc-logs_${var.prefix}-${var.uid}"
+  tags             = var.cloud_resource_tags
 
   # quicklab-id alone also matches the cluster's nodes
   targets {
@@ -72,6 +74,7 @@ resource "aws_ssm_association" "datadog_agent_log_permissions" {
   count            = local.server_agent && contains(var.server_os, "linux") ? 1 : 0
   name             = "AWS-RunShellScript"
   association_name = "datadog-agent-log-permissions_${var.prefix}-${var.uid}"
+  tags             = var.cloud_resource_tags
 
   targets {
     key    = "tag:os"
