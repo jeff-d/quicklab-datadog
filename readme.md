@@ -277,9 +277,17 @@ Non-200 responses are retried on the same budget, except 401 and 403: a 404 here
 
 ## forwarder.tf
 
-### The Forwarder posts to BYOC Logs over HTTP on port 80
+### The Forwarder always sends to Datadog's SaaS
 
-With `enable_byoc_logs`, the Forwarder sends to BYOC Logs through the internal load balancer, so `dd_url` is the load balancer's DNS name, `dd_port` is `"80"` and `dd_no_ssl` is `"true"`. The chart's internal ingress sets `alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'` for the `alb` ingress class, so the load balancer has no 443 listener, and given `dd_url` alone the Forwarder defaults to HTTPS on 443 and every post fails.
+The logs the Forwarder carries (VPC flow logs, CloudTrail and the other autosubscribed AWS sources) go to Datadog's SaaS intake whether or not `enable_byoc_logs` is on, so BYOC Logs holds only the Agents' logs. A customer's BYOC Logs would also keep these logs in their own cloud; showing that here would need the Forwarder attached to the VPC, which is why that isn't done.
+
+The module used to point the Forwarder at BYOC Logs when `enable_byoc_logs` was set (`dd_url` the load balancer's DNS name, `dd_port` `"80"`, `dd_no_ssl` `"true"`). That never delivered a log: the load balancer is internal and the Lambda runs outside the VPC, so every post timed out (seen in a lab on 2026-12-30). Attaching the Lambda to the VPC fixed delivery (its logs reached the BYOC Logs index in a lab on 2026-12-30) but costs more than it is worth for a lab:
+
+- A Lambda keeps its network interfaces for minutes after it is deleted or leaves the VPC, so the Forwarder's security group took 21 to 22 minutes to delete, in a destroy and when BYOC Logs was turned off in place.
+- Turning BYOC Logs off cut the Forwarder's delivery for 2 minutes 13 seconds (160 of 186 invocations errored), because Terraform updated the Lambda only after the database had finished destroying, two minutes after the chart and its load balancer were gone. Turning it on had no gap.
+- Attaching an existing Lambda to a VPC whose subnets are created in the same apply fails the first apply with the AWS provider's "inconsistent final plan ... vpc_config: block count changed from 0 to 1" ([terraform-provider-aws #34913](https://github.com/hashicorp/terraform-provider-aws/issues/34913)), or, if its environment doesn't change, leaves the Lambda unattached; a second apply finishes it. With the subnets already in place one apply worked.
+
+Pointing the Forwarder at the load balancer would also mean HTTP on port 80. The chart's internal ingress sets `alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'` for the `alb` ingress class, so the load balancer has no 443 listener, and given `dd_url` alone the Forwarder defaults to HTTPS on 443 and every post fails.
 
 HTTPS is not an easy swap. A listener needs a certificate whose name matches the host the client requests, and the load balancer's own name (`*.elb.amazonaws.com`) can't get an ACM certificate because AWS owns that domain. An ACM-issued certificate needs a domain you control and DNS validation. Without a domain the only route is a self-signed certificate imported into ACM, which clients can't validate: the Forwarder's `dd_skip_ssl_validation` encrypts without verifying, and the Agent's `skip_ssl_validation` is a top-level setting that turns off certificate checking for all of its HTTPS connections. The result would be encrypted traffic with no server authentication, plus certificate renewal, on a load balancer already limited to the VPC's CIDR (see `byoc-logs.tf`). The in-cluster Agent doesn't use the load balancer at all: it sends to the indexer service over HTTP inside the cluster.
 
