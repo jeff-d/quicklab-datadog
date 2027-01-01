@@ -565,7 +565,7 @@ A same-repository pull request already got a push event for the same commit, so 
 
 ### Both workflows pin the declared Terraform minimum
 
-`test.yaml` and `integration.yaml` both run Terraform 1.12.0, the `required_version` floor, so a feature newer than the floor fails here instead of in a caller's pipeline. There is no version matrix. The two pins change together, and with `required_version` when the floor moves.
+`test.yaml` and `integration.yaml` both run Terraform 1.12.0, the `required_version` floor, so a feature newer than the floor fails here instead of in a caller's pipeline. The `unit` job also runs 1.16.6, the version the maintainers run locally, so the plan-mode suite is proven at both ends; the `validate` job and the integration suite run only at the floor, and there is no other version matrix. The floor's pins change together, and with `required_version` when the floor moves; the 1.16.6 entry moves when the maintainers' version does.
 
 ### The test filters are globbed
 
